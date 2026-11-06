@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Search, Filter, Dumbbell, Info, Check, Sparkles } from 'lucide-react';
-import { Exercise, MuscleGroup, EquipmentType } from '../types/gym';
+import { Search, Info, Sparkles } from 'lucide-react';
+import { Exercise, MuscleGroup } from '../types/gym';
+import { ExerciseAnimator } from './ExerciseAnimator';
 
 interface ExerciseLibraryProps {
   exercises: Exercise[];
@@ -71,7 +72,7 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
         ))}
       </div>
 
-      {/* Lista de Exercícios */}
+      {/* Lista de Exercícios com Miniatura Animada */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredExercises.map((exercise) => (
           <div
@@ -86,10 +87,13 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
             className="group p-4 bg-slate-900/70 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-2xl cursor-pointer transition active:scale-[0.99] flex flex-col justify-between"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition">
-                  <Dumbbell className="w-5 h-5" />
-                </div>
+              <div className="flex items-center gap-3.5">
+                {/* Animação Biomecânica em Miniatura */}
+                <ExerciseAnimator
+                  exerciseId={exercise.id}
+                  targetMuscle={exercise.targetMuscle}
+                  compact
+                />
                 <div>
                   <h4 className="text-sm font-bold text-white group-hover:text-emerald-400 transition">
                     {exercise.name}
@@ -111,7 +115,7 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
                   Adicionar
                 </button>
               ) : (
-                <Info className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition" />
+                <Info className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition flex-shrink-0 mt-1" />
               )}
             </div>
 
@@ -138,10 +142,10 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
         )}
       </div>
 
-      {/* Modal Detalhes do Exercício */}
+      {/* Modal Detalhes do Exercício com Animação Completa */}
       {selectedExerciseModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -159,21 +163,16 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
               </button>
             </div>
 
-            {/* Ilustração ou Demonstração Animada do Exercício */}
-            <div className="w-full h-44 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl flex flex-col items-center justify-center border border-slate-700/50 p-4 text-center">
-              <Dumbbell className="w-12 h-12 text-emerald-400 mb-2 animate-bounce" />
-              <span className="text-xs font-medium text-slate-300">
-                Guia Visual de Execução Biomecânica
-              </span>
-              <span className="text-[11px] text-slate-500 mt-1">
-                Foco na contração excêntrica e concêntrica
-              </span>
-            </div>
+            {/* Demonstração Animada Específica do Exercício */}
+            <ExerciseAnimator
+              exerciseId={selectedExerciseModal.id}
+              targetMuscle={selectedExerciseModal.targetMuscle}
+            />
 
             {/* Instruções Passo a Passo */}
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Como Executar
+                Como Executar Corretamente
               </h4>
               <ul className="space-y-2">
                 {selectedExerciseModal.instructions.map((step, idx) => (

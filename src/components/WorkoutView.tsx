@@ -9,11 +9,13 @@ import {
   Clock,
   Sparkles,
   FileSpreadsheet,
-  AlertCircle
+  AlertCircle,
+  Eye
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { WorkoutSheet, WorkoutExercise, ExercisePR } from '../types/gym';
 import { checkPersonalRecord } from '../utils/calculations';
+import { ExerciseAnimator } from './ExerciseAnimator';
 
 interface WorkoutViewProps {
   sheets: WorkoutSheet[];
@@ -38,6 +40,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   const [startTime, setStartTime] = useState<number | null>(null);
   const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [prAlert, setPrAlert] = useState<{ exerciseName: string; est1RM: number } | null>(null);
+  const [expandedAnimationIdx, setExpandedAnimationIdx] = useState<number | null>(null);
 
   // Iniciar sessão de treino
   const handleStartWorkout = (sheet: WorkoutSheet) => {
@@ -295,29 +298,71 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-7 h-7 rounded-xl bg-slate-800 text-emerald-400 flex items-center justify-center font-bold text-xs border border-slate-700">
-                      {exIndex + 1}
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <div
+                      onClick={() =>
+                        setExpandedAnimationIdx(expandedAnimationIdx === exIndex ? null : exIndex)
+                      }
+                      className="cursor-pointer hover:scale-105 transition relative group"
+                      title="Toque para ampliar a animação biomecânica"
+                    >
+                      <ExerciseAnimator
+                        exerciseId={exercise.exerciseId}
+                        targetMuscle={exercise.targetMuscle}
+                        compact
+                      />
+                    </div>
                     <div>
-                      <h4 className="text-base font-bold text-white">
-                        {exercise.exerciseName}
-                      </h4>
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-slate-800 text-emerald-400 flex items-center justify-center font-bold text-[10px] border border-slate-700">
+                          {exIndex + 1}
+                        </span>
+                        <h4 className="text-base font-bold text-white">
+                          {exercise.exerciseName}
+                        </h4>
+                      </div>
                       <span className="text-[11px] text-slate-400">
                         {exercise.targetMuscle} • Descanso: {exercise.restTimeSeconds}s
                       </span>
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => onTriggerRestTimer(exercise.restTimeSeconds)}
-                    className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs flex items-center gap-1.5 transition"
-                    title="Disparar Descanso"
-                  >
-                    <Timer className="w-4 h-4 text-emerald-400" />
-                    <span className="hidden sm:inline">Cronômetro</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() =>
+                        setExpandedAnimationIdx(expandedAnimationIdx === exIndex ? null : exIndex)
+                      }
+                      className={`p-2 rounded-xl text-xs flex items-center gap-1 transition ${
+                        expandedAnimationIdx === exIndex
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                      }`}
+                      title="Ver execução animada"
+                    >
+                      <Eye className="w-4 h-4 text-emerald-400" />
+                      <span className="hidden sm:inline">Execução</span>
+                    </button>
+
+                    <button
+                      onClick={() => onTriggerRestTimer(exercise.restTimeSeconds)}
+                      className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs flex items-center gap-1.5 transition"
+                      title="Disparar Descanso"
+                    >
+                      <Timer className="w-4 h-4 text-emerald-400" />
+                      <span className="hidden sm:inline">Cronômetro</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Painel Expansível da Animação do Exercício */}
+                {expandedAnimationIdx === exIndex && (
+                  <div className="pt-2 animate-in fade-in duration-200">
+                    <ExerciseAnimator
+                      exerciseId={exercise.exerciseId}
+                      targetMuscle={exercise.targetMuscle}
+                    />
+                  </div>
+                )}
 
                 {/* Cargas Anteriores */}
                 {exercise.lastSessionSets && exercise.lastSessionSets.length > 0 && (
