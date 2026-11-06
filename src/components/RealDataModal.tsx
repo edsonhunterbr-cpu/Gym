@@ -1,17 +1,6 @@
 import React, { useState } from 'react';
-import { 
-  User, 
-  Weight, 
-  Ruler, 
-  Target, 
-  Flame, 
-  RotateCcw, 
-  Check, 
-  Save, 
-  Trash2, 
-  AlertTriangle 
-} from 'lucide-react';
-import { UserProfile, BodyMeasurement } from '../types/gym';
+import { Trash2, X } from 'lucide-react';
+import { UserProfile } from '../types/gym';
 
 interface RealDataModalProps {
   isOpen: boolean;
@@ -28,7 +17,7 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
   onSaveProfile,
   onClearDemoData,
 }) => {
-  const [name, setName] = useState(userProfile.name === 'Atleta' ? '' : userProfile.name);
+  const [name, setName] = useState(userProfile.name || 'Edson');
   const [weight, setWeight] = useState(userProfile.weightKg?.toString() || '');
   const [targetWeight, setTargetWeight] = useState(userProfile.targetWeightKg?.toString() || '');
   const [height, setHeight] = useState(userProfile.heightCm?.toString() || '');
@@ -39,115 +28,111 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveProfile({
-      name: name || 'Meu Treino',
-      weightKg: parseFloat(weight) || 75,
-      targetWeightKg: parseFloat(targetWeight) || 80,
-      heightCm: parseFloat(height) || 175,
+      name: name || 'Edson',
+      weightKg: parseFloat(weight) || 78,
+      targetWeightKg: parseFloat(targetWeight) || 82,
+      heightCm: parseFloat(height) || 178,
       goal: goal || 'Hipertrofia',
     });
-    alert('Seus dados reais foram salvos com sucesso!');
     onClose();
   };
 
   const handleResetToClean = () => {
-    if (confirm('Deseja limpar todo o histórico fictício de teste (histórico de treinos e medidas demo) e começar do zero com seus dados reais?')) {
+    if (confirm('Deseja zerar o histórico de treinos e medidas de exemplo?')) {
       onClearDemoData();
-      alert('Histórico de demonstração limpo! O app está pronto para seus registros reais.');
       onClose();
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <User className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-lg font-black text-white">Configurar Meus Dados Reais</h3>
-              <p className="text-xs text-slate-400">
-                Personalize o sistema com suas informações corporais e objetivos.
-              </p>
-            </div>
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+          <div>
+            <h3 className="text-base font-bold text-white">Meus Dados</h3>
+            <p className="text-xs text-zinc-400">
+              Peso, altura e objetivo atual
+            </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
-            ✕
+          <button onClick={onClose} className="p-2 text-zinc-400 hover:text-white rounded-lg">
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">
-              Seu Nome ou Apelido
+            <label className="text-xs font-medium text-zinc-400 block mb-1">
+              Nome
             </label>
             <input
               type="text"
-              placeholder="Ex: Edson"
+              placeholder="Edson"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-green-500"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
                 Peso Atual (kg)
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
-                placeholder="Ex: 82.5"
+                placeholder="78.0"
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
               />
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
                 Meta de Peso (kg)
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
-                placeholder="Ex: 85.0"
+                placeholder="82.0"
                 value={targetWeight}
                 onChange={(e) => setTargetWeight(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
                 Altura (cm)
               </label>
               <input
                 type="number"
-                placeholder="Ex: 178"
+                inputMode="numeric"
+                placeholder="178"
                 value={height}
                 onChange={(e) => setHeight(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
               />
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Objetivo Principal
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
+                Objetivo
               </label>
               <select
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-green-500"
               >
-                <option value="Hipertrofia">Hipertrofia (Ganho de Massa)</option>
-                <option value="Força Pura">Força Pura / Powerlifting</option>
-                <option value="Emagrecimento / Definição">Emagrecimento & Definição</option>
-                <option value="Condicionamento & Saúde">Condicionamento & Saúde</option>
+                <option value="Hipertrofia">Hipertrofia</option>
+                <option value="Força">Força</option>
+                <option value="Definição">Definição</option>
+                <option value="Condicionamento">Condicionamento</option>
               </select>
             </div>
           </div>
@@ -155,25 +140,24 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black rounded-xl text-xs transition active:scale-[0.99] shadow-md shadow-emerald-500/20"
+              className="w-full py-3 bg-green-500 hover:bg-green-400 text-zinc-950 font-bold rounded-xl text-sm transition active:scale-[0.99]"
             >
-              Salvar Meus Dados
+              Salvar
             </button>
           </div>
         </form>
 
-        {/* Opção de Limpar Dados Fictícios de Demonstração */}
-        <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-          <div className="text-xs text-slate-400">
-            Deseja resetar os treinos fictícios de exemplo?
-          </div>
+        <div className="pt-3 border-t border-zinc-800 flex items-center justify-between">
+          <span className="text-xs text-zinc-500">
+            Zerar histórico de exemplo
+          </span>
           <button
             type="button"
             onClick={handleResetToClean}
-            className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-zinc-800 hover:bg-red-500/20 text-zinc-300 hover:text-red-400 rounded-lg text-xs font-medium transition flex items-center gap-1.5"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Limpar Treinos Demo
+            Limpar histórico
           </button>
         </div>
       </div>

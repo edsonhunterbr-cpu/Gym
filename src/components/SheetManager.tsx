@@ -4,17 +4,12 @@ import {
   Trash2, 
   Edit3, 
   Dumbbell, 
-  Clock, 
-  Layers, 
-  Calendar, 
-  Check, 
-  X,
-  FileSpreadsheet,
-  Settings2
+  Layers
 } from 'lucide-react';
 import { WorkoutSheet, WorkoutExercise, Exercise } from '../types/gym';
-import { TrainingSplitType, TRAINING_PRESETS } from '../types/splits';
+import { TrainingSplitType } from '../types/splits';
 import { SplitSelectorModal } from './SplitSelectorModal';
+import { ExerciseAnimator } from './ExerciseAnimator';
 
 interface SheetManagerProps {
   sheets: WorkoutSheet[];
@@ -50,8 +45,6 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
     'Sábado'
   ];
 
-  const currentSplitObj = TRAINING_PRESETS.find(p => p.id === currentSplit);
-
   const handleOpenNewSheet = () => {
     const letters: ('A' | 'B' | 'C' | 'D' | 'E' | 'F')[] = ['A', 'B', 'C', 'D', 'E', 'F'];
     const nextLetter = letters[sheets.length % letters.length];
@@ -59,8 +52,8 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
     const newSheet: WorkoutSheet = {
       id: `sheet-${Date.now()}`,
       letter: nextLetter,
-      name: `Ficha ${nextLetter} — Novo Treino`,
-      description: 'Defina aqui o foco muscular e objetivo da ficha.',
+      name: `Ficha ${nextLetter}`,
+      description: 'Treino personalizado',
       dayOfWeek: 1,
       targetMuscles: ['Peito'],
       exercises: [],
@@ -109,105 +102,92 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner com Seletor da Metodologia Atual (ABC, ABA/BAB, etc) */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-850 border border-slate-800 rounded-3xl p-5 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                Metodologia em Uso: {currentSplitObj?.title || currentSplit}
-              </span>
-            </div>
-            <h2 className="text-xl font-black text-white">Divisões & Fichas de Treino</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Escolha entre <span className="text-slate-200 font-semibold">ABC, ABA/BAB, Upper/Lower, ABCD ou Full Body</span> e personalize como desejar.
-            </p>
-          </div>
+    <div className="space-y-4">
+      {/* Cabeçalho direto sem cara de propaganda */}
+      <div className="flex items-center justify-between gap-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div>
+          <h2 className="text-base font-bold text-white">Minhas Fichas</h2>
+          <p className="text-xs text-zinc-400">
+            Divisão atual: <span className="text-zinc-200 font-semibold">{currentSplit}</span>
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => setIsSplitModalOpen(true)}
-              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 border border-slate-700 transition active:scale-95"
-            >
-              <Layers className="w-4 h-4 text-emerald-400" />
-              Trocar Metodologia (ABC / ABA...)
-            </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsSplitModalOpen(true)}
+            className="px-3 py-2 bg-zinc-800 text-zinc-200 font-semibold rounded-xl text-xs flex items-center gap-1.5 border border-zinc-700"
+          >
+            <Layers className="w-3.5 h-3.5 text-green-500" />
+            Divisão
+          </button>
 
-            <button
-              onClick={handleOpenNewSheet}
-              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-2 transition active:scale-95 shadow-md shadow-emerald-500/20"
-            >
-              <Plus className="w-4 h-4" />
-              Nova Ficha
-            </button>
-          </div>
+          <button
+            onClick={handleOpenNewSheet}
+            className="px-3 py-2 bg-green-500 text-zinc-950 font-bold rounded-xl text-xs flex items-center gap-1"
+          >
+            <Plus className="w-4 h-4" />
+            Nova
+          </button>
         </div>
       </div>
 
-      {/* Grid de Fichas Cadastradas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Lista de Fichas */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {sheets.map((sheet) => (
           <div
             key={sheet.id}
-            className="bg-slate-900/80 border border-slate-800 hover:border-slate-700/80 rounded-3xl p-5 flex flex-col justify-between transition group"
+            className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex flex-col justify-between"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 text-emerald-400 font-black text-base flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-slate-950 transition">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-zinc-800 text-green-500 font-bold text-sm flex items-center justify-center flex-shrink-0">
                     {sheet.letter}
                   </span>
-                  <div>
-                    <h3 className="text-base font-bold text-white group-hover:text-emerald-400 transition">
+                  <div className="truncate">
+                    <h3 className="text-sm font-bold text-white truncate">
                       {sheet.name}
                     </h3>
-                    <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                      <span>{sheet.dayOfWeek !== undefined ? daysOfWeekLabels[sheet.dayOfWeek] : 'Dia Livre'}</span>
-                      <span>•</span>
-                      <span>{sheet.exercises.length} exercícios</span>
+                    <div className="text-[11px] text-zinc-400">
+                      {sheet.dayOfWeek !== undefined ? daysOfWeekLabels[sheet.dayOfWeek] : 'Livre'} • {sheet.exercises.length} exercícios
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   <button
                     onClick={() => setEditingSheet(JSON.parse(JSON.stringify(sheet)))}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-                    title="Editar Ficha"
+                    className="p-2 text-zinc-400 hover:text-white rounded-lg bg-zinc-800/60"
+                    title="Editar"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => {
-                      if (confirm(`Deseja excluir a ficha "${sheet.name}"?`)) {
+                      if (confirm(`Apagar "${sheet.name}"?`)) {
                         onDeleteSheet(sheet.id);
                       }
                     }}
-                    className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition"
-                    title="Excluir Ficha"
+                    className="p-2 text-zinc-400 hover:text-red-400 rounded-lg bg-zinc-800/60"
+                    title="Apagar"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-400 line-clamp-2 mb-4">
-                {sheet.description || 'Sem descrição.'}
-              </p>
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-800/80 text-xs">
+              <div className="divide-y divide-zinc-800/70 border-t border-zinc-800 pt-1 text-xs">
                 {sheet.exercises.slice(0, 4).map((ex, i) => (
-                  <div key={i} className="flex justify-between items-center text-slate-300">
-                    <span className="truncate pr-2">• {ex.exerciseName}</span>
-                    <span className="text-slate-400 font-mono text-[11px] flex-shrink-0">
-                      {ex.sets.length} séries ({ex.restTimeSeconds}s)
+                  <div key={i} className="py-2 flex justify-between items-center text-zinc-300">
+                    <span className="truncate pr-2">{ex.exerciseName}</span>
+                    <span className="text-zinc-500 font-mono text-[11px] flex-shrink-0">
+                      {ex.sets.length}× ({ex.restTimeSeconds}s)
                     </span>
                   </div>
                 ))}
                 {sheet.exercises.length > 4 && (
-                  <span className="text-[10px] text-slate-400 italic block pt-1">
-                    + {sheet.exercises.length - 4} outros exercícios...
+                  <span className="text-[11px] text-zinc-500 block pt-1.5">
+                    + {sheet.exercises.length - 4} exercícios
                   </span>
                 )}
               </div>
@@ -215,16 +195,16 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
 
             <button
               onClick={() => onStartSheet(sheet)}
-              className="mt-5 w-full py-3 bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 group-hover:border-transparent border border-slate-700"
+              className="mt-4 w-full py-2.5 bg-zinc-800 hover:bg-green-500 hover:text-zinc-950 text-white font-semibold rounded-xl text-xs transition flex items-center justify-center gap-2"
             >
               <Dumbbell className="w-4 h-4" />
-              Treinar Esta Ficha Agora
+              Treinar Ficha {sheet.letter}
             </button>
           </div>
         ))}
       </div>
 
-      {/* MODAL SELETOR DE METODOLOGIA (ABC, ABA/BAB, ETC) */}
+      {/* Modal Trocar Divisão (ABC, ABA/BAB, etc) */}
       <SplitSelectorModal
         isOpen={isSplitModalOpen}
         onClose={() => setIsSplitModalOpen(false)}
@@ -232,32 +212,31 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
         onApplySplit={onApplySplit}
       />
 
-      {/* MODAL DE EDIÇÃO / CRIAÇÃO DE FICHA INDIVIDUAL */}
+      {/* Modal Editar Ficha */}
       {editingSheet && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
-                {isCreatingNew ? 'Criar Nova Ficha de Treino' : 'Editar Ficha'}
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-w-xl w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+              <h3 className="text-base font-bold text-white">
+                {isCreatingNew ? 'Nova Ficha' : 'Editar Ficha'}
               </h3>
               <button
                 onClick={() => setEditingSheet(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg"
+                className="text-zinc-400 hover:text-white p-1"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-3">
-                <label className="text-xs text-slate-400 block mb-1">Letra da Ficha</label>
+            <div className="grid grid-cols-12 gap-2.5">
+              <div className="col-span-4">
+                <label className="text-xs text-zinc-400 block mb-1">Letra</label>
                 <select
                   value={editingSheet.letter}
                   onChange={(e) =>
                     setEditingSheet({ ...editingSheet, letter: e.target.value as any })
                   }
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white"
                 >
                   {['A', 'B', 'C', 'D', 'E', 'F'].map((l) => (
                     <option key={l} value={l}>
@@ -267,25 +246,24 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
                 </select>
               </div>
 
-              <div className="sm:col-span-9">
-                <label className="text-xs text-slate-400 block mb-1">Nome da Ficha</label>
+              <div className="col-span-8">
+                <label className="text-xs text-zinc-400 block mb-1">Nome</label>
                 <input
                   type="text"
                   value={editingSheet.name}
                   onChange={(e) => setEditingSheet({ ...editingSheet, name: e.target.value })}
-                  placeholder="Ex: Ficha A — Peitoral & Tríceps"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white"
                 />
               </div>
 
-              <div className="sm:col-span-6">
-                <label className="text-xs text-slate-400 block mb-1">Dia Preferencial da Semana</label>
+              <div className="col-span-12">
+                <label className="text-xs text-zinc-400 block mb-1">Dia da Semana</label>
                 <select
                   value={editingSheet.dayOfWeek ?? 1}
                   onChange={(e) =>
                     setEditingSheet({ ...editingSheet, dayOfWeek: parseInt(e.target.value, 10) })
                   }
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white"
                 >
                   {daysOfWeekLabels.map((name, idx) => (
                     <option key={idx} value={idx}>
@@ -294,36 +272,23 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
                   ))}
                 </select>
               </div>
-
-              <div className="sm:col-span-6">
-                <label className="text-xs text-slate-400 block mb-1">Descrição / Foco</label>
-                <input
-                  type="text"
-                  value={editingSheet.description}
-                  onChange={(e) =>
-                    setEditingSheet({ ...editingSheet, description: e.target.value })
-                  }
-                  placeholder="Ex: Foco em sobrecarga progressiva e peitoral superior"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
             </div>
 
-            {/* Adicionar Exercício à Ficha */}
-            <div className="pt-2 border-t border-slate-800">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                Adicionar Exercício
+            {/* Adicionar Exercício */}
+            <div className="pt-2 border-t border-zinc-800">
+              <label className="text-xs text-zinc-400 block mb-1.5">
+                Incluir Exercício
               </label>
               <div className="flex gap-2">
                 <select
                   value={selectedExerciseToAdd}
                   onChange={(e) => setSelectedExerciseToAdd(e.target.value)}
-                  className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white"
                 >
-                  <option value="">Selecione um exercício da biblioteca...</option>
+                  <option value="">Escolher exercício...</option>
                   {exercises.map((ex) => (
                     <option key={ex.id} value={ex.id}>
-                      {ex.name} ({ex.targetMuscle} • {ex.equipment})
+                      {ex.name} ({ex.targetMuscle})
                     </option>
                   ))}
                 </select>
@@ -331,37 +296,30 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
                   type="button"
                   onClick={handleAddExerciseToSheet}
                   disabled={!selectedExerciseToAdd}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 transition"
+                  className="px-4 py-2 bg-green-500 disabled:opacity-40 text-zinc-950 font-bold rounded-xl text-xs"
                 >
-                  <Plus className="w-4 h-4" /> Adicionar
+                  Incluir
                 </button>
               </div>
             </div>
 
-            {/* Exercícios da Ficha */}
-            <div className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Exercícios da Ficha ({editingSheet.exercises.length})
-              </div>
-
+            {/* Lista de Exercícios da Ficha */}
+            <div className="space-y-2">
               {editingSheet.exercises.map((ex, exIdx) => (
                 <div
                   key={exIdx}
-                  className="p-3.5 bg-slate-800/60 border border-slate-700/70 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="w-6 h-6 rounded-lg bg-slate-700 text-emerald-400 font-bold text-xs flex items-center justify-center">
-                      {exIdx + 1}
-                    </span>
-                    <div>
-                      <div className="text-sm font-bold text-white">{ex.exerciseName}</div>
-                      <div className="text-xs text-slate-400">{ex.targetMuscle}</div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ExerciseAnimator exerciseId={ex.exerciseId} compact />
+                    <div className="truncate">
+                      <div className="text-xs font-bold text-white truncate">{ex.exerciseName}</div>
+                      <div className="text-[11px] text-zinc-500">{ex.targetMuscle}</div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 flex-shrink-0">
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-400">Séries:</span>
                       <input
                         type="number"
                         min="1"
@@ -385,63 +343,36 @@ export const SheetManager: React.FC<SheetManagerProps> = ({
                           updatedExs[exIdx].sets = currentSets;
                           setEditingSheet({ ...editingSheet, exercises: updatedExs });
                         }}
-                        className="w-12 bg-slate-900 border border-slate-700 text-center rounded-lg py-1 font-mono text-white"
+                        className="w-10 bg-zinc-900 border border-zinc-700 text-center rounded-lg py-1 font-mono text-xs text-white"
                       />
-                    </div>
-
-                    <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-400">Descanso:</span>
-                      <select
-                        value={ex.restTimeSeconds}
-                        onChange={(e) => {
-                          const updatedExs = [...editingSheet.exercises];
-                          updatedExs[exIdx].restTimeSeconds = parseInt(e.target.value, 10);
-                          setEditingSheet({ ...editingSheet, exercises: updatedExs });
-                        }}
-                        className="bg-slate-900 border border-slate-700 text-center rounded-lg py-1 px-1.5 font-mono text-white"
-                      >
-                        <option value="45">45s</option>
-                        <option value="60">60s</option>
-                        <option value="75">75s</option>
-                        <option value="90">90s</option>
-                        <option value="120">120s</option>
-                        <option value="180">180s</option>
-                      </select>
+                      <span className="text-[11px] text-zinc-400">séries</span>
                     </div>
 
                     <button
                       onClick={() => handleRemoveExerciseFromSheet(exIdx)}
-                      className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg"
-                      title="Remover exercício da ficha"
+                      className="p-1.5 text-zinc-500 hover:text-red-400"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
               ))}
-
-              {editingSheet.exercises.length === 0 && (
-                <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-2xl">
-                  Nenhum exercício adicionado a esta ficha ainda.
-                </div>
-              )}
             </div>
 
-            {/* Ações do Modal */}
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-800">
               <button
                 type="button"
                 onClick={() => setEditingSheet(null)}
-                className="px-4 py-2 text-xs text-slate-400 hover:text-white rounded-xl"
+                className="px-4 py-2.5 text-xs text-zinc-400"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleSaveModal}
-                className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs transition"
+                className="px-5 py-2.5 bg-green-500 text-zinc-950 font-bold rounded-xl text-xs"
               >
-                Salvar Ficha
+                Salvar
               </button>
             </div>
           </div>

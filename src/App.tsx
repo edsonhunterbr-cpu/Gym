@@ -7,10 +7,9 @@ import {
   BookOpen, 
   Download, 
   Upload, 
-  Activity,
   Layers,
-  ChevronRight,
-  MessageSquare
+  MessageSquare,
+  User
 } from 'lucide-react';
 import { 
   WorkoutSheet, 
@@ -40,30 +39,25 @@ type NavigationTab = 'workout' | 'sheets' | 'calendar' | 'stats' | 'exercises';
 export function App() {
   const [activeTab, setActiveTab] = useState<NavigationTab>('workout');
 
-  // Metodologia Selecionada (ABC, ABA_BAB, UPPER_LOWER, etc)
   const [currentSplit, setCurrentSplit] = useState<TrainingSplitType>(() => {
     const saved = localStorage.getItem('gym_pro_split');
     return (saved as TrainingSplitType) || 'ABCD';
   });
 
-  // Fichas de Treino (Divisão A, B, C, D...)
   const [sheets, setSheets] = useState<WorkoutSheet[]>(() => {
     const saved = localStorage.getItem('gym_pro_sheets');
     return saved ? JSON.parse(saved) : INITIAL_SHEETS;
   });
 
-  // Planejamento semanal (Dias de treino vs descanso)
   const [weekSchedule, setWeekSchedule] = useState<WeekSchedulePlan>(() => {
     const saved = localStorage.getItem('gym_pro_week_schedule');
     return saved ? JSON.parse(saved) : DEFAULT_WEEK_SCHEDULE;
   });
 
-  // Modal rápido de escolha de metodologia
   const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [isRealDataModalOpen, setIsRealDataModalOpen] = useState(false);
 
-  // Configuração de WhatsApp
   const [whatsAppConfig, setWhatsAppConfig] = useState<WhatsAppConfig>(() => {
     const saved = localStorage.getItem('gym_pro_whatsapp');
     return saved ? JSON.parse(saved) : {
@@ -74,109 +68,40 @@ export function App() {
     };
   });
 
-  // Biblioteca de Exercícios
   const [exercises] = useState<Exercise[]>(() => {
     const saved = localStorage.getItem('gym_pro_exercises');
     return saved ? JSON.parse(saved) : INITIAL_EXERCISES;
   });
 
-  // Histórico de Treinos
   const [workoutLogs, setWorkoutLogs] = useState<WorkoutLogEntry[]>(() => {
     const saved = localStorage.getItem('gym_pro_logs');
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'log-demo-1',
-        sheetId: 'sheet-a',
-        sheetName: 'Ficha A — Peitoral & Tríceps',
-        letter: 'A',
-        date: new Date(Date.now() - 86400000 * 2).toISOString().slice(0, 10),
-        startedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-        endedAt: new Date(Date.now() - 86400000 * 2 + 3600000).toISOString(),
-        durationMinutes: 55,
-        totalVolumeKg: 4950,
-        exercises: [
-          {
-            exerciseId: 'supino-reto-barra',
-            exerciseName: 'Supino Reto com Barra',
-            targetMuscle: 'Peito',
-            sets: [
-              { weight: 80, reps: 10, completed: true },
-              { weight: 85, reps: 8, completed: true },
-              { weight: 87.5, reps: 6, completed: true },
-            ]
-          }
-        ]
-      }
-    ];
+    return saved ? JSON.parse(saved) : [];
   });
 
-  // Recordes Pessoais
   const [prs, setPrs] = useState<Record<string, ExercisePR>>(() => {
     const saved = localStorage.getItem('gym_pro_prs');
-    return saved ? JSON.parse(saved) : {
-      'supino-reto-barra': {
-        exerciseId: 'supino-reto-barra',
-        exerciseName: 'Supino Reto com Barra',
-        maxWeight: 87.5,
-        bestEstimated1RM: 105,
-        repsAtMaxWeight: 6,
-        date: new Date(Date.now() - 86400000 * 2).toISOString(),
-      },
-      'agachamento-livre': {
-        exerciseId: 'agachamento-livre',
-        exerciseName: 'Agachamento Livre com Barra',
-        maxWeight: 100,
-        bestEstimated1RM: 116.7,
-        repsAtMaxWeight: 5,
-        date: new Date(Date.now() - 86400000 * 4).toISOString(),
-      }
-    };
+    return saved ? JSON.parse(saved) : {};
   });
 
-  // Medidas Corporais
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>(() => {
     const saved = localStorage.getItem('gym_pro_measurements');
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'm-1',
-        date: new Date(Date.now() - 86400000 * 14).toISOString().slice(0, 10),
-        weightKg: 79.5,
-        bodyFatPercent: 15.2,
-        waistCm: 84,
-        armsCm: 37.5,
-        chestCm: 102,
-        thighsCm: 58.5,
-      },
-      {
-        id: 'm-2',
-        date: new Date().toISOString().slice(0, 10),
-        weightKg: 78.5,
-        bodyFatPercent: 14.5,
-        waistCm: 82.5,
-        armsCm: 38.2,
-        chestCm: 103.5,
-        thighsCm: 59,
-      }
-    ];
+    return saved ? JSON.parse(saved) : [];
   });
 
-  // Perfil
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
     const saved = localStorage.getItem('gym_pro_profile');
     return saved ? JSON.parse(saved) : {
-      name: 'Atleta',
+      name: 'Edson',
       weightKg: 78.5,
       targetWeightKg: 82,
       heightCm: 178,
-      goal: 'Hipertrofia e Progressão de Carga',
+      goal: 'Hipertrofia',
     };
   });
 
-  // Timer de Descanso
   const [timerSeconds, setTimerSeconds] = useState(60);
   const [isTimerOpen, setIsTimerOpen] = useState(false);
 
-  // Persistência
   useEffect(() => {
     localStorage.setItem('gym_pro_split', currentSplit);
   }, [currentSplit]);
@@ -209,14 +134,11 @@ export function App() {
     localStorage.setItem('gym_pro_whatsapp', JSON.stringify(whatsAppConfig));
   }, [whatsAppConfig]);
 
-  // Aplicar nova metodologia completa
   const handleApplySplit = (newSplit: TrainingSplitType, newSheets: WorkoutSheet[]) => {
     setCurrentSplit(newSplit);
     setSheets(newSheets);
-    alert(`Metodologia "${newSplit}" ativada! Suas fichas foram organizadas com sucesso.`);
   };
 
-  // Concluir treino
   const handleFinishWorkout = (completedSheet: WorkoutSheet, durationMinutes: number) => {
     let sessionTotalVolume = 0;
     const newPrs = { ...prs };
@@ -289,10 +211,9 @@ export function App() {
     setWorkoutLogs((prev) => [newLog, ...prev]);
     setPrs(newPrs);
 
-    alert(`Treino finalizado com sucesso!\nVolume total: ${sessionTotalVolume} kg em ${durationMinutes} min.`);
+    alert(`Treino salvo! Volume: ${sessionTotalVolume} kg (${durationMinutes} min).`);
   };
 
-  // Gerenciamento de Fichas
   const handleSaveSheet = (sheetToSave: WorkoutSheet) => {
     const exists = sheets.some((s) => s.id === sheetToSave.id);
     if (exists) {
@@ -306,18 +227,16 @@ export function App() {
     setSheets(sheets.filter((s) => s.id !== sheetId));
   };
 
-  // Exportar Backup
   const handleExportData = () => {
     const data = { currentSplit, sheets, exercises, workoutLogs, prs, measurements, userProfile };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `academia-pro-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `meu-treino-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   };
 
-  // Importar Backup
   const handleImportData = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -331,89 +250,81 @@ export function App() {
         if (parsed.prs) setPrs(parsed.prs);
         if (parsed.measurements) setMeasurements(parsed.measurements);
         if (parsed.userProfile) setUserProfile(parsed.userProfile);
-        alert('Dados importados com sucesso!');
+        alert('Dados restaurados!');
       } catch {
-        alert('Arquivo inválido. Selecione um backup gerado pelo app.');
+        alert('Arquivo inválido.');
       }
     };
     reader.readAsText(file);
   };
 
   return (
-    <div className="min-h-screen bg-[#070b13] text-gray-100 flex flex-col justify-between pb-24 md:pb-8">
-      {/* Top Header Profissional */}
-      <header className="sticky top-0 z-40 bg-[#0b101c]/95 backdrop-blur-md border-b border-slate-800 px-4 py-3">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center font-black text-slate-950 shadow-md shadow-emerald-500/20">
-              <Dumbbell className="w-5 h-5" />
-            </div>
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col justify-between pb-20">
+      {/* Header Pessoal Limpo para Celular */}
+      <header className="sticky top-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3">
+        <div className="max-w-xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setIsRealDataModalOpen(true)}
+              className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-green-500 font-bold text-xs"
+              title="Meus Dados"
+            >
+              <User className="w-4 h-4" />
+            </button>
             <div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setIsRealDataModalOpen(true)}
-                  className="text-base font-black tracking-tight text-white hover:text-emerald-400 flex items-center gap-1.5 transition text-left"
-                  title="Configurar meus dados reais"
+                  className="text-sm font-bold text-white flex items-center gap-1.5"
                 >
-                  <span>{userProfile.name || 'PRO GYM LOG'}</span>
-                  <span className="text-[10px] text-slate-400 font-normal">({userProfile.weightKg}kg)</span>
-                </button>
-                <button
-                  onClick={() => setIsSplitModalOpen(true)}
-                  className="text-[10px] bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-mono font-bold flex items-center gap-1 transition"
-                  title="Clique para trocar divisão"
-                >
-                  <Layers className="w-3 h-3" />
-                  {currentSplit}
+                  <span>{userProfile.name || 'Meu Treino'}</span>
+                  <span className="text-xs text-zinc-400 font-normal">• {userProfile.weightKg}kg</span>
                 </button>
               </div>
-              <p className="text-[11px] text-slate-400">
-                {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              <p className="text-[11px] text-zinc-500 capitalize">
+                {new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setIsWhatsAppModalOpen(true)}
-              className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-400 rounded-xl transition flex items-center gap-1.5 shadow-sm"
-              title="Automação WhatsApp"
+              onClick={() => setIsSplitModalOpen(true)}
+              className="px-2.5 py-1.5 bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 rounded-lg flex items-center gap-1"
             >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>WhatsApp</span>
+              <Layers className="w-3.5 h-3.5 text-green-500" />
+              <span>{currentSplit}</span>
             </button>
 
             <button
-              onClick={() => setIsSplitModalOpen(true)}
-              className="px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-300 rounded-xl transition hidden sm:flex items-center gap-1.5"
+              onClick={() => setIsWhatsAppModalOpen(true)}
+              className="p-2 bg-zinc-900 border border-zinc-800 text-green-500 rounded-lg"
+              title="Enviar treino no WhatsApp"
             >
-              <Layers className="w-3.5 h-3.5 text-emerald-400" />
-              Metodologia
+              <MessageSquare className="w-4 h-4" />
             </button>
 
             <button
               onClick={handleExportData}
-              title="Exportar Dados"
-              className="p-2 text-slate-400 hover:text-white bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl text-xs flex items-center gap-1.5 transition"
+              title="Salvar Backup"
+              className="p-2 text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg"
             >
-              <Download className="w-4 h-4 text-emerald-400" />
-              <span className="hidden sm:inline">Exportar</span>
+              <Download className="w-4 h-4" />
             </button>
 
             <label
-              title="Importar Dados"
-              className="p-2 text-slate-400 hover:text-white bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition"
+              title="Importar Backup"
+              className="p-2 text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-sky-400" />
+              <Upload className="w-4 h-4" />
               <input type="file" accept=".json" onChange={handleImportData} className="hidden" />
-              <span className="hidden sm:inline">Importar</span>
             </label>
           </div>
         </div>
       </header>
 
-      {/* Conteúdo Principal por Aba */}
-      <main className="max-w-5xl w-full mx-auto p-4 sm:p-6 flex-1">
+      {/* Conteúdo Centralizado estilo App Mobile */}
+      <main className="max-w-xl w-full mx-auto p-3.5 sm:p-4 flex-1">
         {activeTab === 'workout' && (
           <WorkoutView
             sheets={sheets}
@@ -436,9 +347,7 @@ export function App() {
             currentSplit={currentSplit}
             onSaveSheet={handleSaveSheet}
             onDeleteSheet={handleDeleteSheet}
-            onStartSheet={(sheet) => {
-              setActiveTab('workout');
-            }}
+            onStartSheet={() => setActiveTab('workout')}
             onApplySplit={handleApplySplit}
           />
         )}
@@ -450,9 +359,7 @@ export function App() {
             weekSchedule={weekSchedule}
             onUpdateWeekSchedule={setWeekSchedule}
             onSelectDate={() => {}}
-            onStartSheetFromCalendar={() => {
-              setActiveTab('workout');
-            }}
+            onStartSheetFromCalendar={() => setActiveTab('workout')}
           />
         )}
 
@@ -469,19 +376,11 @@ export function App() {
         )}
 
         {activeTab === 'exercises' && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-xl font-bold text-white">Catálogo de Exercícios & Biomecânica</h2>
-              <p className="text-xs text-slate-400">
-                Consulta técnica com ativação muscular primária e secundária.
-              </p>
-            </div>
-            <ExerciseLibrary exercises={exercises} />
-          </div>
+          <ExerciseLibrary exercises={exercises} />
         )}
       </main>
 
-      {/* Modal de Dados Reais do Usuário */}
+      {/* Modais */}
       <RealDataModal
         isOpen={isRealDataModalOpen}
         onClose={() => setIsRealDataModalOpen(false)}
@@ -494,7 +393,6 @@ export function App() {
         }}
       />
 
-      {/* Modal de Automação do WhatsApp */}
       <WhatsAppModal
         isOpen={isWhatsAppModalOpen}
         onClose={() => setIsWhatsAppModalOpen(false)}
@@ -503,7 +401,6 @@ export function App() {
         onSaveConfig={setWhatsAppConfig}
       />
 
-      {/* Modal Rápido de Seleção de Metodologia */}
       <SplitSelectorModal
         isOpen={isSplitModalOpen}
         onClose={() => setIsSplitModalOpen(false)}
@@ -511,72 +408,63 @@ export function App() {
         onApplySplit={handleApplySplit}
       />
 
-      {/* Cronômetro Flutuante de Descanso */}
       <RestTimer
         initialSeconds={timerSeconds}
         isOpen={isTimerOpen}
         onClose={() => setIsTimerOpen(false)}
       />
 
-      {/* Barra de Navegação Inferior */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0b101c]/95 backdrop-blur-lg border-t border-slate-800 px-2 py-2">
-        <div className="max-w-lg mx-auto flex items-center justify-around">
+      {/* Navegação Inferior Sólida e Limpa para Celular */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-t border-zinc-800/80 px-2 py-1.5">
+        <div className="max-w-xl mx-auto grid grid-cols-5 gap-1">
           <button
             onClick={() => setActiveTab('workout')}
-            className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-              activeTab === 'workout' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              activeTab === 'workout' ? 'text-green-500 font-semibold' : 'text-zinc-500'
             }`}
           >
             <Dumbbell className="w-5 h-5" />
-            <span className="text-[11px]">Treino</span>
+            <span className="text-[10px] mt-0.5">Treinar</span>
           </button>
 
           <button
             onClick={() => setActiveTab('sheets')}
-            className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-              activeTab === 'sheets' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              activeTab === 'sheets' ? 'text-green-500 font-semibold' : 'text-zinc-500'
             }`}
           >
             <FileSpreadsheet className="w-5 h-5" />
-            <span className="text-[11px]">Fichas</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('workout')}
-            className="w-12 h-12 -mt-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-500/30 hover:scale-105 active:scale-95 transition"
-            title="Iniciar Treino de Hoje"
-          >
-            <Dumbbell className="w-6 h-6 stroke-[2.5]" />
+            <span className="text-[10px] mt-0.5">Fichas</span>
           </button>
 
           <button
             onClick={() => setActiveTab('calendar')}
-            className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-              activeTab === 'calendar' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              activeTab === 'calendar' ? 'text-green-500 font-semibold' : 'text-zinc-500'
             }`}
           >
             <CalendarIcon className="w-5 h-5" />
-            <span className="text-[11px]">Calendário</span>
+            <span className="text-[10px] mt-0.5">Agenda</span>
           </button>
 
           <button
             onClick={() => setActiveTab('stats')}
-            className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-              activeTab === 'stats' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              activeTab === 'stats' ? 'text-green-500 font-semibold' : 'text-zinc-500'
             }`}
           >
             <BarChart2 className="w-5 h-5" />
-            <span className="text-[11px]">Evolução</span>
+            <span className="text-[10px] mt-0.5">Medidas</span>
           </button>
 
           <button
             onClick={() => setActiveTab('exercises')}
-            className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-              activeTab === 'exercises' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              activeTab === 'exercises' ? 'text-green-500 font-semibold' : 'text-zinc-500'
             }`}
           >
             <BookOpen className="w-5 h-5" />
-            <span className="text-[11px]">Biblioteca</span>
+            <span className="text-[10px] mt-0.5">Exercícios</span>
           </button>
         </div>
       </nav>

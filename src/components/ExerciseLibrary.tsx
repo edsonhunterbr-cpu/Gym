@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Info, Sparkles } from 'lucide-react';
+import { Search, Info } from 'lucide-react';
 import { Exercise, MuscleGroup } from '../types/gym';
 import { ExerciseAnimator } from './ExerciseAnimator';
 
@@ -42,29 +42,29 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
   });
 
   return (
-    <div className="space-y-4">
-      {/* Barra de Pesquisa */}
+    <div className="space-y-3">
+      {/* Busca */}
       <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
         <input
           type="text"
-          placeholder="Buscar exercícios (ex: Supino, Puxada, Halteres)..."
+          placeholder="Buscar exercício..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-green-500"
         />
       </div>
 
-      {/* Filtros em Pílulas */}
-      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+      {/* Filtro Horizontal */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {MUSCLE_FILTERS.map((muscle) => (
           <button
             key={muscle}
             onClick={() => setSelectedMuscle(muscle)}
-            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+            className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
               selectedMuscle === muscle
-                ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                ? 'bg-green-500 text-zinc-950 font-bold'
+                : 'bg-zinc-900 border border-zinc-800 text-zinc-400'
             }`}
           >
             {muscle}
@@ -72,8 +72,8 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
         ))}
       </div>
 
-      {/* Lista de Exercícios com Miniatura Animada */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {/* Lista */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {filteredExercises.map((exercise) => (
           <div
             key={exercise.id}
@@ -84,100 +84,81 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
                 setSelectedExerciseModal(exercise);
               }
             }}
-            className="group p-4 bg-slate-900/70 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-2xl cursor-pointer transition active:scale-[0.99] flex flex-col justify-between"
+            className="p-3.5 bg-zinc-900 hover:bg-zinc-800/70 border border-zinc-800 rounded-2xl cursor-pointer transition active:scale-[0.99] flex items-center justify-between gap-3"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5">
-                {/* Animação Biomecânica em Miniatura */}
-                <ExerciseAnimator
-                  exerciseId={exercise.id}
-                  targetMuscle={exercise.targetMuscle}
-                  compact
-                />
-                <div>
-                  <h4 className="text-sm font-bold text-white group-hover:text-emerald-400 transition">
-                    {exercise.name}
-                  </h4>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-emerald-400 font-medium">
-                      {exercise.targetMuscle}
-                    </span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-xs text-slate-400">
-                      {exercise.equipment}
-                    </span>
-                  </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <ExerciseAnimator
+                exerciseId={exercise.id}
+                targetMuscle={exercise.targetMuscle}
+                compact
+              />
+              <div className="truncate">
+                <h4 className="text-sm font-bold text-white truncate">
+                  {exercise.name}
+                </h4>
+                <div className="flex items-center gap-1.5 mt-0.5 text-xs">
+                  <span className="text-green-500 font-medium">
+                    {exercise.targetMuscle}
+                  </span>
+                  <span className="text-zinc-600">•</span>
+                  <span className="text-zinc-400">
+                    {exercise.equipment}
+                  </span>
                 </div>
               </div>
-
-              {isSelectMode ? (
-                <button className="px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-lg text-xs">
-                  Adicionar
-                </button>
-              ) : (
-                <Info className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition flex-shrink-0 mt-1" />
-              )}
             </div>
 
-            {exercise.secondaryMuscles && exercise.secondaryMuscles.length > 0 && (
-              <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] text-slate-500">Secundários:</span>
-                {exercise.secondaryMuscles.map((sec, i) => (
-                  <span
-                    key={i}
-                    className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-md"
-                  >
-                    {sec}
-                  </span>
-                ))}
-              </div>
+            {isSelectMode ? (
+              <button className="px-3 py-1.5 bg-green-500 text-zinc-950 font-bold rounded-lg text-xs">
+                Incluir
+              </button>
+            ) : (
+              <Info className="w-4 h-4 text-zinc-500 flex-shrink-0" />
             )}
           </div>
         ))}
 
         {filteredExercises.length === 0 && (
-          <div className="col-span-full py-12 text-center text-slate-500 text-sm">
-            Nenhum exercício encontrado para "{search}".
+          <div className="col-span-full py-10 text-center text-zinc-500 text-xs">
+            Nenhum exercício encontrado.
           </div>
         )}
       </div>
 
-      {/* Modal Detalhes do Exercício com Animação Completa */}
+      {/* Modal de Execução */}
       {selectedExerciseModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                <span className="text-xs font-semibold text-green-500">
                   {selectedExerciseModal.targetMuscle} • {selectedExerciseModal.equipment}
                 </span>
-                <h3 className="text-xl font-bold text-white mt-1">
+                <h3 className="text-lg font-bold text-white mt-0.5">
                   {selectedExerciseModal.name}
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedExerciseModal(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg"
+                className="text-zinc-400 hover:text-white p-1"
               >
                 ✕
               </button>
             </div>
 
-            {/* Demonstração Animada Específica do Exercício */}
             <ExerciseAnimator
               exerciseId={selectedExerciseModal.id}
               targetMuscle={selectedExerciseModal.targetMuscle}
             />
 
-            {/* Instruções Passo a Passo */}
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Como Executar Corretamente
+              <h4 className="text-xs font-semibold text-zinc-400 mb-2">
+                Execução
               </h4>
               <ul className="space-y-2">
                 {selectedExerciseModal.instructions.map((step, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed">
-                    <span className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 text-emerald-400 flex items-center justify-center flex-shrink-0 font-bold text-[10px]">
+                  <li key={idx} className="flex items-start gap-2.5 text-xs text-zinc-300 leading-relaxed">
+                    <span className="w-5 h-5 rounded-md bg-zinc-800 text-green-500 flex items-center justify-center flex-shrink-0 font-bold text-[10px]">
                       {idx + 1}
                     </span>
                     <span>{step}</span>
@@ -186,20 +167,16 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
               </ul>
             </div>
 
-            {/* Dica Profissional */}
             {selectedExerciseModal.tips && (
-              <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-300 flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold block text-emerald-400">Dica de Performance:</span>
-                  {selectedExerciseModal.tips}
-                </div>
+              <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-zinc-300">
+                <span className="font-semibold text-green-500 block mb-0.5">Dica:</span>
+                {selectedExerciseModal.tips}
               </div>
             )}
 
             <button
               onClick={() => setSelectedExerciseModal(null)}
-              className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs transition"
+              className="w-full py-3 bg-zinc-800 text-white font-semibold rounded-xl text-xs"
             >
               Fechar
             </button>

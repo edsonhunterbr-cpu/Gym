@@ -6,14 +6,11 @@ import {
   Trash2, 
   Trophy, 
   Timer, 
-  Clock,
-  Sparkles,
-  FileSpreadsheet,
-  AlertCircle,
-  Eye
+  Eye,
+  Minus
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { WorkoutSheet, WorkoutExercise, ExercisePR } from '../types/gym';
+import { WorkoutSheet, ExercisePR } from '../types/gym';
 import { checkPersonalRecord } from '../utils/calculations';
 import { ExerciseAnimator } from './ExerciseAnimator';
 
@@ -38,18 +35,15 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 }) => {
   const [currentWorkout, setCurrentWorkout] = useState<WorkoutSheet | null>(activeSheet);
   const [startTime, setStartTime] = useState<number | null>(null);
-  const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [prAlert, setPrAlert] = useState<{ exerciseName: string; est1RM: number } | null>(null);
   const [expandedAnimationIdx, setExpandedAnimationIdx] = useState<number | null>(null);
 
-  // Iniciar sessão de treino
   const handleStartWorkout = (sheet: WorkoutSheet) => {
     setCurrentWorkout(JSON.parse(JSON.stringify(sheet)));
     setStartTime(Date.now());
     onSelectSheet(sheet);
   };
 
-  // Marcar série como concluída
   const handleToggleSet = (exerciseIndex: number, setIndex: number) => {
     if (!currentWorkout) return;
 
@@ -70,15 +64,14 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
         });
 
         confetti({
-          particleCount: 75,
-          spread: 60,
+          particleCount: 60,
+          spread: 55,
           origin: { y: 0.6 },
         });
 
         setTimeout(() => setPrAlert(null), 3500);
       }
 
-      // Dispara o cronômetro de descanso
       onTriggerRestTimer(ex.restTimeSeconds || 60);
     }
 
@@ -93,7 +86,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   ) => {
     if (!currentWorkout) return;
     const updated = { ...currentWorkout };
-    updated.exercises[exerciseIndex].sets[setIndex][field] = Math.max(0, val);
+    updated.exercises[exerciseIndex].sets[setIndex][field] = Math.max(0, Math.round(val * 10) / 10);
     setCurrentWorkout(updated);
   };
 
@@ -125,8 +118,8 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     const duration = startTime ? Math.max(1, Math.round((Date.now() - startTime) / 60000)) : 50;
 
     confetti({
-      particleCount: 100,
-      spread: 80,
+      particleCount: 80,
+      spread: 70,
       origin: { y: 0.5 },
     });
 
@@ -135,64 +128,76 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     setStartTime(null);
   };
 
-  // Dia da semana de hoje
   const todayDayOfWeek = new Date().getDay();
   const suggestedTodaySheet = sheets.find(s => s.dayOfWeek === todayDayOfWeek) || sheets[0];
 
   return (
-    <div className="space-y-6">
-      {/* Alerta de Recorde Batido */}
+    <div className="space-y-4">
+      {/* Notificação de Recorde */}
       {prAlert && (
-        <div className="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-4 flex items-center justify-between text-white animate-in zoom-in-95 duration-200">
+        <div className="bg-amber-500/15 border border-amber-500/40 rounded-xl p-3.5 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-black shadow-md shadow-amber-500/20">
+            <div className="w-9 h-9 rounded-lg bg-amber-500 flex items-center justify-center text-zinc-950 font-bold">
               <Trophy className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs uppercase tracking-wider text-amber-400 font-bold">
-                Novo Recorde Pessoal Registrado!
+              <div className="text-[11px] uppercase tracking-wider text-amber-400 font-bold">
+                Novo Recorde Pessoal
               </div>
               <div className="text-sm font-semibold text-white">
-                {prAlert.exerciseName} — 1RM Estimado: {prAlert.est1RM} kg
+                {prAlert.exerciseName} ({prAlert.est1RM} kg 1RM)
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* SE NÃO HÁ TREINO ATIVO: SELETOR DE FICHA DO DIA */}
+      {/* TELA DE ESCOLHA DO TREINO */}
       {!currentWorkout ? (
         <div className="space-y-5">
-          {/* Card Principal: Treino Sugerido para Hoje */}
           {suggestedTodaySheet && (
-            <div className="p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-emerald-500/30 rounded-3xl relative overflow-hidden shadow-2xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs uppercase tracking-wider font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-                  Programado para Hoje
+            <div className="p-5 bg-zinc-900 border border-zinc-800 rounded-2xl">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-green-500">
+                  Treino de Hoje
                 </span>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-zinc-400">
                   {suggestedTodaySheet.exercises.length} exercícios
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-3 mb-2">
-                <span className="text-3xl font-black text-white">{suggestedTodaySheet.name}</span>
-              </div>
+              <h2 className="text-xl font-bold text-white mb-1">
+                {suggestedTodaySheet.name}
+              </h2>
 
-              <p className="text-xs text-slate-300 max-w-xl mb-4 leading-relaxed">
+              <p className="text-xs text-zinc-400 mb-4">
                 {suggestedTodaySheet.description}
               </p>
 
-              {/* Prévia dos Exercícios */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5">
+              {/* Lista prévia limpa */}
+              <div className="divide-y divide-zinc-800/80 border-t border-b border-zinc-800 mb-4">
                 {suggestedTodaySheet.exercises.map((ex, i) => (
                   <div
                     key={i}
-                    className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800 text-xs flex items-center justify-between"
+                    className="py-2.5 flex items-center justify-between text-xs"
                   >
-                    <span className="font-semibold text-slate-200 truncate">{ex.exerciseName}</span>
-                    <span className="text-slate-400 font-mono text-[11px] flex-shrink-0 ml-2">
-                      {ex.sets.length} séries
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ExerciseAnimator
+                        exerciseId={ex.exerciseId}
+                        targetMuscle={ex.targetMuscle}
+                        compact
+                      />
+                      <div className="truncate">
+                        <span className="font-medium text-zinc-200 block truncate">
+                          {ex.exerciseName}
+                        </span>
+                        <span className="text-[11px] text-zinc-500">
+                          {ex.targetMuscle} • Descanso {ex.restTimeSeconds}s
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-zinc-400 font-mono text-xs flex-shrink-0 ml-2">
+                      {ex.sets.length}×{ex.sets[0]?.reps || 10}
                     </span>
                   </div>
                 ))}
@@ -200,163 +205,141 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 
               <button
                 onClick={() => handleStartWorkout(suggestedTodaySheet)}
-                className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-slate-950 font-black rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                className="w-full py-3.5 bg-green-500 hover:bg-green-600 active:scale-[0.99] text-zinc-950 font-bold rounded-xl text-sm transition flex items-center justify-center gap-2"
               >
-                <Play className="w-5 h-5 fill-slate-950" />
-                Iniciar Treino de Hoje
+                <Play className="w-4 h-4 fill-zinc-950" />
+                Começar Treino
               </button>
             </div>
           )}
 
-          {/* Outras Fichas Disponíveis */}
+          {/* Outras Fichas */}
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">
-              Ou escolha outra Ficha
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5 px-1">
+              Minhas Fichas
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {sheets.map((sheet) => (
-                <div
+                <button
                   key={sheet.id}
-                  className="p-4 bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-2xl flex flex-col justify-between"
+                  onClick={() => handleStartWorkout(sheet)}
+                  className="p-4 bg-zinc-900 hover:bg-zinc-800/80 border border-zinc-800 rounded-2xl flex items-center justify-between text-left transition active:scale-[0.99]"
                 >
-                  <div className="mb-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-lg bg-slate-800 text-emerald-400 font-bold text-xs flex items-center justify-center">
-                        {sheet.letter}
-                      </span>
-                      <h4 className="text-sm font-bold text-white truncate">{sheet.name}</h4>
-                    </div>
-                    <span className="text-[11px] text-slate-400">
-                      {sheet.exercises.length} exercícios
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-zinc-800 text-green-500 font-bold text-sm flex items-center justify-center flex-shrink-0">
+                      {sheet.letter}
                     </span>
+                    <div className="truncate">
+                      <h4 className="text-sm font-semibold text-white truncate">
+                        {sheet.name}
+                      </h4>
+                      <span className="text-xs text-zinc-400">
+                        {sheet.exercises.length} exercícios
+                      </span>
+                    </div>
                   </div>
 
-                  <button
-                    onClick={() => handleStartWorkout(sheet)}
-                    className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-xs transition"
-                  >
-                    Selecionar
-                  </button>
-                </div>
+                  <span className="text-xs font-semibold text-green-500 px-3 py-1.5 bg-zinc-800 rounded-lg flex-shrink-0">
+                    Abrir
+                  </span>
+                </button>
               ))}
             </div>
           </div>
         </div>
       ) : (
-        /* SESSÃO DE TREINO EM ANDAMENTO */
-        <div className="space-y-5 animate-in fade-in duration-200">
-          {/* Header da Sessão */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="w-12 h-12 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xl flex items-center justify-center">
-                {currentWorkout.letter}
+        /* SESSÃO ATIVA (OTIMIZADA PARA CELULAR) */
+        <div className="space-y-4">
+          {/* Barra superior da sessão */}
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold text-green-500 block">
+                Treino em andamento
               </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                    Sessão em Andamento
-                  </span>
-                </div>
-                <h2 className="text-xl font-black text-white">{currentWorkout.name}</h2>
-              </div>
+              <h2 className="text-base font-bold text-white truncate">
+                {currentWorkout.name}
+              </h2>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={onOpenLibraryToAdd}
-                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 rounded-xl transition flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4 text-emerald-400" />
-                Adicionar Exercício
-              </button>
+            <div className="flex items-center gap-2 flex-shrink-0">
               <button
                 onClick={() => {
-                  if (confirm('Deseja descartar este treino?')) {
+                  if (confirm('Sair sem salvar este treino?')) {
                     setCurrentWorkout(null);
                   }
                 }}
-                className="px-3 py-2 bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 text-xs rounded-xl transition"
+                className="px-3 py-2 bg-zinc-800 text-zinc-400 hover:text-red-400 text-xs font-medium rounded-xl"
               >
-                Cancelar
+                Sair
               </button>
               <button
                 onClick={handleCompleteWorkout}
-                className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black rounded-xl text-xs transition active:scale-95 shadow-md shadow-emerald-500/20"
+                className="px-4 py-2 bg-green-500 text-zinc-950 font-bold rounded-xl text-xs active:scale-95 transition"
               >
-                Finalizar Treino
+                Concluir
               </button>
             </div>
           </div>
 
-          {/* Exercícios e Séries */}
-          <div className="space-y-4">
+          {/* Lista de Exercícios */}
+          <div className="space-y-3">
             {currentWorkout.exercises.map((exercise, exIndex) => (
               <div
                 key={exercise.exerciseId + exIndex}
-                className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-3"
+                className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div
-                      onClick={() =>
-                        setExpandedAnimationIdx(expandedAnimationIdx === exIndex ? null : exIndex)
-                      }
-                      className="cursor-pointer hover:scale-105 transition relative group"
-                      title="Toque para ampliar a animação biomecânica"
-                    >
-                      <ExerciseAnimator
-                        exerciseId={exercise.exerciseId}
-                        targetMuscle={exercise.targetMuscle}
-                        compact
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-md bg-slate-800 text-emerald-400 flex items-center justify-center font-bold text-[10px] border border-slate-700">
-                          {exIndex + 1}
-                        </span>
-                        <h4 className="text-base font-bold text-white">
-                          {exercise.exerciseName}
-                        </h4>
-                      </div>
-                      <span className="text-[11px] text-slate-400">
-                        {exercise.targetMuscle} • Descanso: {exercise.restTimeSeconds}s
+                {/* Cabeçalho do Exercício */}
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    onClick={() =>
+                      setExpandedAnimationIdx(expandedAnimationIdx === exIndex ? null : exIndex)
+                    }
+                    className="flex items-center gap-3 min-w-0 cursor-pointer"
+                  >
+                    <ExerciseAnimator
+                      exerciseId={exercise.exerciseId}
+                      targetMuscle={exercise.targetMuscle}
+                      compact
+                    />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-bold text-white leading-snug">
+                        {exIndex + 1}. {exercise.exerciseName}
+                      </h4>
+                      <span className="text-xs text-zinc-400 block mt-0.5">
+                        {exercise.targetMuscle} • {exercise.restTimeSeconds}s descanso
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
                     <button
                       onClick={() =>
                         setExpandedAnimationIdx(expandedAnimationIdx === exIndex ? null : exIndex)
                       }
-                      className={`p-2 rounded-xl text-xs flex items-center gap-1 transition ${
+                      className={`p-2 rounded-xl text-xs ${
                         expandedAnimationIdx === exIndex
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                          ? 'bg-green-500/20 text-green-400'
+                          : 'bg-zinc-800 text-zinc-300'
                       }`}
-                      title="Ver execução animada"
+                      title="Ver animação"
                     >
-                      <Eye className="w-4 h-4 text-emerald-400" />
-                      <span className="hidden sm:inline">Execução</span>
+                      <Eye className="w-4 h-4" />
                     </button>
 
                     <button
                       onClick={() => onTriggerRestTimer(exercise.restTimeSeconds)}
-                      className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs flex items-center gap-1.5 transition"
-                      title="Disparar Descanso"
+                      className="p-2 bg-zinc-800 text-zinc-300 rounded-xl text-xs"
+                      title="Cronômetro"
                     >
-                      <Timer className="w-4 h-4 text-emerald-400" />
-                      <span className="hidden sm:inline">Cronômetro</span>
+                      <Timer className="w-4 h-4 text-green-500" />
                     </button>
                   </div>
                 </div>
 
-                {/* Painel Expansível da Animação do Exercício */}
+                {/* Animação Expandida */}
                 {expandedAnimationIdx === exIndex && (
-                  <div className="pt-2 animate-in fade-in duration-200">
+                  <div className="pt-1">
                     <ExerciseAnimator
                       exerciseId={exercise.exerciseId}
                       targetMuscle={exercise.targetMuscle}
@@ -364,41 +347,52 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                   </div>
                 )}
 
-                {/* Cargas Anteriores */}
+                {/* Carga Anterior */}
                 {exercise.lastSessionSets && exercise.lastSessionSets.length > 0 && (
-                  <div className="px-3 py-1.5 bg-slate-950/80 rounded-xl border border-slate-800/80 text-[11px] text-slate-400 flex items-center gap-2">
-                    <span className="text-emerald-400 font-semibold">Cargas da última sessão:</span>
-                    <span className="font-mono">
-                      {exercise.lastSessionSets.map((s) => `${s.weight}kg × ${s.reps}`).join(' | ')}
+                  <div className="px-3 py-1.5 bg-zinc-950 rounded-lg text-[11px] text-zinc-400 flex items-center justify-between">
+                    <span>Última vez:</span>
+                    <span className="font-mono text-zinc-300">
+                      {exercise.lastSessionSets.map((s) => `${s.weight}kg×${s.reps}`).join('  ')}
                     </span>
                   </div>
                 )}
 
-                {/* Grade das Séries */}
-                <div className="space-y-2 mt-2">
-                  <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2">
+                {/* Tabela de Séries Amigável ao Polegar */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-12 gap-1.5 text-[10px] font-semibold uppercase text-zinc-500 px-1">
                     <span className="col-span-2 text-center">Série</span>
-                    <span className="col-span-4 text-center">Carga (kg)</span>
+                    <span className="col-span-4 text-center">Kg</span>
                     <span className="col-span-4 text-center">Reps</span>
-                    <span className="col-span-2 text-center">Status</span>
+                    <span className="col-span-2 text-center">Feito</span>
                   </div>
 
                   {exercise.sets.map((set, setIndex) => (
                     <div
                       key={setIndex}
-                      className={`grid grid-cols-12 gap-2 items-center p-2 rounded-xl border transition ${
+                      className={`grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition ${
                         set.completed
-                          ? 'bg-emerald-500/10 border-emerald-500/30'
-                          : 'bg-slate-800/50 border-slate-800'
+                          ? 'bg-green-500/10 border-green-500/30'
+                          : 'bg-zinc-950 border-zinc-800/80'
                       }`}
                     >
-                      <div className="col-span-2 text-center font-bold text-xs text-slate-300">
+                      <div className="col-span-2 text-center font-bold text-xs text-zinc-400">
                         {set.setNumber}
                       </div>
 
-                      <div className="col-span-4">
+                      {/* Peso com botões rápidos ou digitação direta */}
+                      <div className="col-span-4 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSetValues(exIndex, setIndex, 'weight', set.weight - 2.5)
+                          }
+                          className="px-2 py-2 text-zinc-400 active:bg-zinc-800"
+                        >
+                          -
+                        </button>
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="0.5"
                           value={set.weight}
                           onChange={(e) =>
@@ -409,13 +403,33 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                               parseFloat(e.target.value) || 0
                             )
                           }
-                          className="w-full text-center bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-sm font-bold text-white focus:outline-none focus:border-emerald-500 font-mono"
+                          className="w-full text-center bg-transparent py-1.5 text-sm font-bold text-white focus:outline-none font-mono"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSetValues(exIndex, setIndex, 'weight', set.weight + 2.5)
+                          }
+                          className="px-2 py-2 text-zinc-400 active:bg-zinc-800"
+                        >
+                          +
+                        </button>
                       </div>
 
-                      <div className="col-span-4">
+                      {/* Repetições com + e - */}
+                      <div className="col-span-4 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSetValues(exIndex, setIndex, 'reps', set.reps - 1)
+                          }
+                          className="px-2 py-2 text-zinc-400 active:bg-zinc-800"
+                        >
+                          -
+                        </button>
                         <input
                           type="number"
+                          inputMode="numeric"
                           value={set.reps}
                           onChange={(e) =>
                             handleUpdateSetValues(
@@ -425,48 +439,68 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                               parseInt(e.target.value, 10) || 0
                             )
                           }
-                          className="w-full text-center bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-sm font-bold text-white focus:outline-none focus:border-emerald-500 font-mono"
+                          className="w-full text-center bg-transparent py-1.5 text-sm font-bold text-white focus:outline-none font-mono"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSetValues(exIndex, setIndex, 'reps', set.reps + 1)
+                          }
+                          className="px-2 py-2 text-zinc-400 active:bg-zinc-800"
+                        >
+                          +
+                        </button>
                       </div>
 
-                      <div className="col-span-2 flex items-center justify-center">
+                      {/* Botão Check Grande */}
+                      <div className="col-span-2 flex justify-center">
                         <button
+                          type="button"
                           onClick={() => handleToggleSet(exIndex, setIndex)}
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center transition active:scale-90 ${
+                          className={`w-10 h-9 rounded-lg flex items-center justify-center transition active:scale-90 ${
                             set.completed
-                              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/30'
-                              : 'bg-slate-700 hover:bg-slate-600 text-slate-400'
+                              ? 'bg-green-500 text-zinc-950 font-bold'
+                              : 'bg-zinc-800 text-zinc-400'
                           }`}
                         >
-                          <Check className="w-5 h-5 stroke-[3]" />
+                          <Check className="w-5 h-5 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Adicionar Série */}
+                {/* Rodapé do Exercício */}
                 <div className="flex items-center justify-between pt-1">
                   <button
+                    type="button"
                     onClick={() => handleAddSet(exIndex)}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1 py-1"
+                    className="text-xs text-green-500 font-semibold flex items-center gap-1 py-1 px-2 rounded-lg active:bg-zinc-800"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Adicionar Série
+                    <Plus className="w-3.5 h-3.5" /> Série
                   </button>
+
                   {exercise.sets.length > 1 && (
                     <button
+                      type="button"
                       onClick={() => handleRemoveSet(exIndex, exercise.sets.length - 1)}
-                      className="text-xs text-slate-400 hover:text-red-400 flex items-center gap-1 py-1"
+                      className="text-xs text-zinc-500 flex items-center gap-1 py-1 px-2 rounded-lg active:bg-zinc-800"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Remover Série
+                      <Minus className="w-3.5 h-3.5" /> Remover
                     </button>
                   )}
                 </div>
               </div>
             ))}
           </div>
+
+          <button
+            onClick={onOpenLibraryToAdd}
+            className="w-full py-3 bg-zinc-900 border border-zinc-800 text-zinc-300 font-semibold rounded-2xl text-xs flex items-center justify-center gap-1.5"
+          >
+            <Plus className="w-4 h-4 text-green-500" />
+            Incluir outro exercício
+          </button>
         </div>
       )}
     </div>

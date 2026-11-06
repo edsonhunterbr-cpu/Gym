@@ -1,19 +1,10 @@
 import React, { useState } from 'react';
 import { 
-  Calendar as CalendarIcon, 
   Moon, 
   Dumbbell, 
-  Flame, 
-  ShieldCheck, 
-  Brain, 
-  Droplet, 
-  Sparkles,
   ChevronLeft,
   ChevronRight,
-  CheckCircle2,
-  AlertCircle,
-  Coffee,
-  Info
+  Coffee
 } from 'lucide-react';
 import { WorkoutLogEntry, WorkoutSheet } from '../types/gym';
 import { WeekSchedulePlan, REST_DAY_TIPS } from '../types/schedule';
@@ -53,13 +44,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return acc;
   }, {});
 
-  const handlePrevMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
-  };
-
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
+  const handlePrevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
+  const handleNextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
 
   const monthNames = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -86,14 +72,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         isRestDay: willBeRest,
         restType: willBeRest ? ('active' as const) : undefined,
         assignedSheetId: willBeRest ? undefined : sheets[0]?.id,
-        label: willBeRest ? 'Descanso Ativo' : 'Treino',
+        label: willBeRest ? 'Descanso' : 'Treino',
       },
     };
     onUpdateWeekSchedule(updated);
   };
 
   const assignSheetToDay = (dayIndex: number, sheetId: string) => {
-    const updated = {
+    const updated: WeekSchedulePlan = {
       ...weekSchedule,
       [dayIndex]: {
         isRestDay: false,
@@ -104,34 +90,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     onUpdateWeekSchedule(updated);
   };
 
-  // Dia selecionado
   const selectedDayLogs = logsByDate[selectedDayStr] || [];
   const selectedDateObj = new Date(selectedDayStr + 'T12:00:00');
   const dayOfWeekIndex = selectedDateObj.getDay();
   const scheduleForSelectedDay = weekSchedule[dayOfWeekIndex];
   const scheduledSheet = sheets.find(s => s.id === scheduleForSelectedDay?.assignedSheetId);
 
-  // Tip do descanso
   const currentTip = REST_DAY_TIPS[activeTipIndex % REST_DAY_TIPS.length];
 
   return (
-    <div className="space-y-6">
-      {/* CARD EDUCATIVO DE DESCANSO & RECUPERAÇÃO */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/30 rounded-3xl p-5 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 flex-shrink-0">
-              <Moon className="w-6 h-6 animate-pulse" />
+    <div className="space-y-4">
+      {/* Lembrete de Recuperação Direto */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-300 flex-shrink-0 mt-0.5">
+              <Moon className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-black uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-0.5 rounded-full border border-indigo-500/20">
-                  Ciência do Descanso & Overtraining
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono">Dica #{activeTipIndex + 1}</span>
-              </div>
-              <h3 className="text-base font-bold text-white">{currentTip.title}</h3>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed max-w-2xl">
+              <h3 className="text-xs font-bold text-white">{currentTip.title}</h3>
+              <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
                 {currentTip.tip}
               </p>
             </div>
@@ -139,30 +117,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
           <button
             onClick={() => setActiveTipIndex(prev => prev + 1)}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 self-start sm:self-center transition"
+            className="px-2.5 py-1.5 bg-zinc-800 text-zinc-300 rounded-lg text-[11px] font-medium flex-shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            Próxima Dica
+            Outra
           </button>
         </div>
       </div>
 
-      {/* PLANEJADOR DA SEMANA: MARCAR DIAS DE TREINO VS DIAS DE DESCANSO */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <div>
-            <div className="flex items-center gap-2">
-              <CalendarIcon className="w-5 h-5 text-emerald-400" />
-              <h3 className="text-base font-black text-white">Planejamento da Semana (Treino vs Descanso)</h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Defina os dias em que você vai à academia e reserve dias de descanso obrigatórios para não travar seus ganhos.
-            </p>
-          </div>
+      {/* Semana: Marcar Treino ou Descanso */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">Minha Rotina na Semana</h3>
+          <p className="text-xs text-zinc-400">
+            Toque para definir quais dias serão de treino e quais serão de descanso.
+          </p>
         </div>
 
-        {/* Grade dos 7 Dias da Semana para marcar */}
-        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
           {weekDays.map(({ label, dayIndex }) => {
             const plan = weekSchedule[dayIndex] || { isRestDay: false };
             const isToday = new Date().getDay() === dayIndex;
@@ -170,63 +141,43 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             return (
               <div
                 key={dayIndex}
-                className={`p-3 rounded-2xl border flex flex-col justify-between transition ${
+                className={`p-2.5 rounded-xl border flex flex-col justify-between ${
                   plan.isRestDay
-                    ? 'bg-slate-950/70 border-indigo-500/30'
-                    : 'bg-slate-800/60 border-emerald-500/30'
-                } ${isToday ? 'ring-2 ring-emerald-500/40' : ''}`}
+                    ? 'bg-zinc-950 border-zinc-800/80'
+                    : 'bg-zinc-800/40 border-green-500/30'
+                } ${isToday ? 'ring-1 ring-green-500' : ''}`}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-black text-white">{label}</span>
-                    {isToday && (
-                      <span className="text-[9px] bg-emerald-500 text-slate-950 font-bold px-1.5 py-0.5 rounded">
-                        Hoje
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="text-[11px] mb-2 flex items-center gap-1.5">
-                    {plan.isRestDay ? (
-                      <span className="text-indigo-400 font-bold flex items-center gap-1">
-                        <Moon className="w-3 h-3" /> Descanso
-                      </span>
-                    ) : (
-                      <span className="text-emerald-400 font-bold flex items-center gap-1">
-                        <Dumbbell className="w-3 h-3" /> Treino
-                      </span>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-white">{label}</span>
+                  {isToday && (
+                    <span className="text-[9px] bg-green-500 text-zinc-950 font-bold px-1.5 py-0.5 rounded">
+                      Hoje
+                    </span>
+                  )}
                 </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-slate-700/50">
-                  {/* Se for dia de treino, permite escolher a ficha */}
+                <div className="space-y-1.5">
                   {!plan.isRestDay ? (
                     <select
                       value={plan.assignedSheetId || sheets[0]?.id || ''}
                       onChange={(e) => assignSheetToDay(dayIndex, e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg text-[10px] font-bold text-white py-1 px-1 focus:outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-[11px] font-semibold text-white py-1 px-1"
                     >
                       {sheets.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.letter}: {s.name.split('—')[1]?.trim() || s.name}
+                          Ficha {s.letter}
                         </option>
                       ))}
                     </select>
                   ) : (
-                    <div className="text-[10px] text-slate-400 font-mono py-1">
-                      Recuperação
+                    <div className="text-[11px] text-zinc-500 font-medium py-1 flex items-center gap-1">
+                      <Moon className="w-3 h-3" /> Descanso
                     </div>
                   )}
 
-                  {/* Botão de alternar */}
                   <button
                     onClick={() => toggleDayRestOrTrain(dayIndex)}
-                    className={`w-full py-1 rounded-lg text-[10px] font-bold transition ${
-                      plan.isRestDay
-                        ? 'bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300'
-                        : 'bg-slate-700/70 hover:bg-slate-700 text-slate-300'
-                    }`}
+                    className="w-full py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-[10px] font-medium"
                   >
                     {plan.isRestDay ? 'Mudar p/ Treino' : 'Pôr Descanso'}
                   </button>
@@ -237,49 +188,40 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* GRADE MENSAL DE CONSISTÊNCIA */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 shadow-xl">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-black text-white capitalize">
-              {monthNames[month]} {year}
-            </h3>
-            <p className="text-xs text-slate-400">
-              Cores indicam: <span className="text-emerald-400 font-semibold">● Treino Realizado</span> | <span className="text-indigo-400 font-semibold">● Dia de Descanso Programado</span>
-            </p>
-          </div>
+      {/* Calendário Mensal */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-bold text-white capitalize">
+            {monthNames[month]} {year}
+          </h3>
 
           <div className="flex items-center gap-1.5">
             <button
               onClick={handlePrevMonth}
-              className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition"
-              title="Mês Anterior"
+              className="p-2 bg-zinc-800 text-zinc-300 rounded-lg"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={handleNextMonth}
-              className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition"
-              title="Próximo Mês"
+              className="p-2 bg-zinc-800 text-zinc-300 rounded-lg"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Dias da semana cabeçalho */}
-        <div className="grid grid-cols-7 gap-1 text-center mb-2">
+        <div className="grid grid-cols-7 gap-1 text-center mb-1.5">
           {weekDays.map((d) => (
-            <div key={d.label} className="text-xs font-bold py-1 text-slate-300">
+            <div key={d.label} className="text-[11px] font-semibold py-1 text-zinc-500">
               {d.label}
             </div>
           ))}
         </div>
 
-        {/* Células do Mês */}
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-7 gap-1">
           {Array.from({ length: firstDayOfMonth }).map((_, index) => (
-            <div key={`empty-${index}`} className="h-14 sm:h-20 rounded-xl bg-slate-950/30 opacity-20" />
+            <div key={`empty-${index}`} className="h-12 sm:h-16 rounded-xl bg-zinc-950/30 opacity-20" />
           ))}
 
           {Array.from({ length: daysInMonth }).map((_, index) => {
@@ -296,41 +238,35 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <button
                 key={dateStr}
                 onClick={() => setSelectedDayStr(dateStr)}
-                className={`h-14 sm:h-20 rounded-2xl p-1.5 flex flex-col justify-between items-center transition relative border ${
+                className={`h-12 sm:h-16 rounded-xl p-1 flex flex-col justify-between items-center transition border ${
                   isSelected
-                    ? 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/30'
+                    ? 'border-green-500 bg-green-500/10'
                     : hasWorkout
-                    ? 'border-emerald-500/40 bg-emerald-500/10'
+                    ? 'border-green-500/30 bg-green-500/10'
                     : plan.isRestDay
-                    ? 'border-indigo-500/20 bg-indigo-950/20 text-slate-400'
-                    : isToday
-                    ? 'border-slate-700 bg-slate-800/40 text-emerald-400'
-                    : 'border-slate-800/50 bg-slate-900/40 hover:bg-slate-850'
+                    ? 'border-zinc-800/60 bg-zinc-950/60 text-zinc-500'
+                    : 'border-zinc-800 bg-zinc-900'
                 }`}
               >
                 <div className="w-full flex items-center justify-between px-1">
                   <span
                     className={`text-xs font-bold ${
-                      isToday ? 'text-emerald-400 underline decoration-2' : 'text-slate-300'
+                      isToday ? 'text-green-500' : 'text-zinc-300'
                     }`}
                   >
                     {dayNum}
                   </span>
-                  {hasWorkout ? (
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400"></span>
-                  ) : plan.isRestDay ? (
-                    <Moon className="w-3 h-3 text-indigo-400/80" />
-                  ) : null}
+                  {hasWorkout && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span>
+                  )}
                 </div>
 
                 {hasWorkout ? (
-                  <div className="w-full truncate text-[10px] font-semibold text-emerald-400 text-center bg-emerald-500/15 rounded-md py-0.5 px-1">
-                    {logsByDate[dateStr][0]?.letter || '✓'} Feito
+                  <div className="w-full truncate text-[9px] font-bold text-green-500 text-center">
+                    {logsByDate[dateStr][0]?.letter || '✓'}
                   </div>
                 ) : plan.isRestDay ? (
-                  <div className="w-full truncate text-[9px] font-medium text-indigo-400/80 text-center">
-                    Descanso
-                  </div>
+                  <Moon className="w-2.5 h-2.5 text-zinc-600 mb-0.5" />
                 ) : null}
               </button>
             );
@@ -338,70 +274,53 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* DETALHE DO DIA SELECIONADO COM FEEDBACK DE DESCANSO */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      {/* Resumo do dia clicado */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
           <div>
-            <h4 className="text-base font-bold text-white">
+            <h4 className="text-sm font-bold text-white capitalize">
               {new Date(selectedDayStr + 'T12:00:00').toLocaleDateString('pt-BR', {
                 weekday: 'long',
                 day: 'numeric',
-                month: 'long',
-                year: 'numeric',
+                month: 'short',
               })}
             </h4>
-            <div className="flex items-center gap-2 mt-0.5">
-              {scheduleForSelectedDay?.isRestDay ? (
-                <span className="text-xs text-indigo-400 font-semibold flex items-center gap-1">
-                  <Moon className="w-3.5 h-3.5" /> Dia planejado de descanso e reconstrução muscular.
-                </span>
-              ) : (
-                <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                  <Dumbbell className="w-3.5 h-3.5" /> Dia planejado de treino ativo.
-                </span>
-              )}
-            </div>
+            <span className="text-xs text-zinc-400">
+              {scheduleForSelectedDay?.isRestDay ? 'Dia de descanso' : 'Dia de treino'}
+            </span>
           </div>
 
           {!scheduleForSelectedDay?.isRestDay && scheduledSheet && selectedDayLogs.length === 0 && (
             <button
               onClick={() => onStartSheetFromCalendar(scheduledSheet)}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 transition active:scale-95 shadow-md shadow-emerald-500/20"
+              className="px-3.5 py-2 bg-green-500 text-zinc-950 font-bold rounded-xl text-xs flex items-center gap-1.5"
             >
-              <Dumbbell className="w-4 h-4" />
-              Iniciar {scheduledSheet.letter} ({scheduledSheet.name.split('—')[1]?.trim()})
+              <Dumbbell className="w-3.5 h-3.5" />
+              Treinar Ficha {scheduledSheet.letter}
             </button>
           )}
         </div>
 
-        {/* Se o dia for descanso, mostra orientações práticas */}
         {scheduleForSelectedDay?.isRestDay && (
-          <div className="p-4 bg-indigo-950/30 border border-indigo-500/20 rounded-2xl flex items-start gap-3">
-            <Coffee className="w-5 h-5 text-indigo-400 flex-shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-300 space-y-1">
-              <span className="font-bold text-indigo-300 block">Dica para o dia de hoje:</span>
-              <p>
-                Priorize dormir pelo menos 7 a 8 horas, mantenha ingestão hídrica alta e não pule refeições proteicas. 
-                Se sentir necessidade de se mover, faça uma caminhada leve ou 10 minutos de alongamento dinâmico.
-              </p>
-            </div>
+          <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl flex items-start gap-2.5 text-xs text-zinc-400">
+            <Coffee className="w-4 h-4 text-zinc-500 flex-shrink-0 mt-0.5" />
+            <span>
+              Aproveite o descanso para dormir bem e manter a proteína e água em dia.
+            </span>
           </div>
         )}
 
-        {/* Histórico do Dia se houver */}
         {selectedDayLogs.length > 0 && (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {selectedDayLogs.map((log) => (
-              <div key={log.id} className="p-4 bg-slate-800/60 border border-slate-700/60 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-7 h-7 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center">
-                      {log.letter}
-                    </span>
-                    <h5 className="text-sm font-bold text-white">{log.sheetName}</h5>
-                  </div>
-                  <span className="text-xs text-emerald-400 font-bold">Concluído ({log.totalVolumeKg}kg)</span>
+              <div key={log.id} className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-md bg-green-500 text-zinc-950 font-bold text-xs flex items-center justify-center">
+                    {log.letter}
+                  </span>
+                  <span className="text-xs font-bold text-white">{log.sheetName}</span>
                 </div>
+                <span className="text-xs text-green-500 font-mono">{log.totalVolumeKg} kg</span>
               </div>
             ))}
           </div>
