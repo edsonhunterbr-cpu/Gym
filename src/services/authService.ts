@@ -1,3 +1,6 @@
+import { UserProfile, BodyMeasurement } from '../types/gym';
+import { WhatsAppConfig } from '../utils/whatsapp';
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -18,7 +21,14 @@ const USERS_STORAGE_KEY = 'gym_auth_users_v1';
 const SESSION_STORAGE_KEY = 'gym_auth_session_v1';
 
 /**
- * Gera hash SHA-256 da senha usando Web Crypto API (com fallback simples caso indisponível)
+ * Gera chave de armazenamento isolada por usuário no localStorage
+ */
+export function getUserStorageKey(userId: string, baseKey: string): string {
+  return `gym_u_${userId}_${baseKey}`;
+}
+
+/**
+ * Gera hash SHA-256 da senha usando Web Crypto API
  */
 export async function hashPassword(password: string): Promise<string> {
   const normalized = password.trim();
@@ -29,7 +39,6 @@ export async function hashPassword(password: string): Promise<string> {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  // Fallback determinístico
   let hash = 0;
   for (let i = 0; i < normalized.length; i++) {
     hash = (hash << 5) - hash + normalized.charCodeAt(i);
@@ -67,7 +76,7 @@ export function getCurrentSessionUser(): AuthUser | null {
 }
 
 /**
- * Salva o usuário na sessão ativa
+ * Salva o usuário na sessão ativa e sincroniza com a lista de contas
  */
 export function setCurrentSessionUser(user: AuthUser | null): void {
   if (!user) {
@@ -76,7 +85,6 @@ export function setCurrentSessionUser(user: AuthUser | null): void {
   }
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
 
-  // Atualiza também os dados de perfil na lista de usuários cadastrados
   const users = getStoredUsers();
   const idx = users.findIndex((u) => u.id === user.id);
   if (idx !== -1) {
@@ -94,7 +102,7 @@ export function setCurrentSessionUser(user: AuthUser | null): void {
 }
 
 /**
- * Cadastra um novo usuário e inicia a sessão automaticamente
+ * Cadastra um novo usuário, grava os dados iniciais no namespace dele e inicia a sessão
  */
 export async function registerUser(input: {
   name: string;
@@ -126,25 +134,73 @@ export async function registerUser(input: {
   }
 
   const passwordHash = await hashPassword(input.password);
-  const weight = input.weightKg && input.weightKg > 0 ? input.weightKg : 75;
+  const weight =
+    typeof input.weightKg === 'number' && !Number.isNaN(input.weightKg) && input.weightKg > 0
+      ? input.weightKg
+      : 75;
   const targetWeight =
-    input.targetWeightKg && input.targetWeightKg > 0
+    typeof input.targetWeightKg === 'number' &&
+    !Number.isNaN(input.targetWeightKg) &&
+    input.targetWeightKg > 0
       ? input.targetWeightKg
       : weight + 4;
-  const height = input.heightCm && input.heightCm > 0 ? input.heightCm : 175;
+  const height =
+    typeof input.heightCm === 'number' && !Number.isNaN(input.heightCm) && input.heightCm > 0
+      ? input.heightCm
+      : 175;
+  const userGoal = input.goal || 'Hipertrofia';
+  const cleanWhatsapp = input.whatsapp?.trim() || '';
+
+  const userId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const newUserRecord: StoredUserRecord = {
-    id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: userId,
     name: cleanName,
     email: cleanEmail,
-    whatsapp: input.whatsapp?.trim() || '',
+    whatsapp: cleanWhatsapp,
     weightKg: weight,
     targetWeightKg: targetWeight,
     heightCm: height,
-    goal: input.goal || 'Hipertrofia',
+    goal: userGoal,
     createdAt: new Date().toISOString(),
     passwordHash,
   };
+
+  // Inicializa imediatamente os dados de perfil, medidas e WhatsApp no localStorage deste usuário
+  const initialProfile: UserProfile = {
+    name: cleanName,
+    weightKg: weight,
+    targetWeightKg: targetWeight,
+    heightCm: height,
+    goal: userGoal,
+  };
+  localStorage.setItem(
+    getUserStorageKey(userId, 'profile'),
+    JSON.stringify(initialProfile)
+  );
+
+  const initialWaConfig: WhatsAppConfig = {
+    phoneNumber: cleanWhatsapp,
+    scheduledHour: 7,
+    scheduledMinute: 0,
+    autoSendEnabled: true,
+  };
+  localStorage.setItem(
+    getUserStorageKey(userId, 'whatsapp'),
+    JSON.stringify(initialWaConfig)
+  );
+
+  const initialMeasurements: BodyMeasurement[] = [
+    {
+      id: `m-${Date.now()}`,
+      date: new Date().toISOString().slice(0, 10),
+      weightKg: weight,
+    },
+  ];
+  localStorage.setItem(
+    getUserStorageKey(userId, 'measurements'),
+    JSON.stringify(initialMeasurements)
+  );
 
   users.push(newUserRecord);
   saveStoredUsers(users);
@@ -186,7 +242,7 @@ export async function loginUser(
 }
 
 /**
- * Permite entrar rapidamente como visitante ou perfil local
+ * Permite entrar rapidamente como visitante
  */
 export function loginAsGuest(customName = 'Visitante'): AuthUser {
   const guestUser: AuthUser = {
@@ -208,11 +264,4 @@ export function loginAsGuest(customName = 'Visitante'): AuthUser {
  */
 export function logoutUser(): void {
   setCurrentSessionUser(null);
-}
-
-/**
- * Gera chave de armazenamento isolada por usuário no localStorage
- */
-export function getUserStorageKey(userId: string, baseKey: string): string {
-  return `gym_u_${userId}_${baseKey}`;
 }

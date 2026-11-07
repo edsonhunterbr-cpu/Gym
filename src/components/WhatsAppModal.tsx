@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Send, Check, Copy, X } from 'lucide-react';
 import { WorkoutSheet } from '../types/gym';
 import { formatWorkoutForWhatsApp, generateWhatsAppLink, WhatsAppConfig } from '../utils/whatsapp';
@@ -18,10 +18,16 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
   config,
   onSaveConfig,
 }) => {
-  const [phone, setPhone] = useState(config.phoneNumber || '31972242378');
+  const [phone, setPhone] = useState(config.phoneNumber || '');
   const [hour, setHour] = useState(config.scheduledHour ?? 7);
   const [minute, setMinute] = useState(config.scheduledMinute ?? 0);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setPhone(config.phoneNumber || '');
+    setHour(config.scheduledHour ?? 7);
+    setMinute(config.scheduledMinute ?? 0);
+  }, [config, isOpen]);
 
   if (!isOpen) return null;
 

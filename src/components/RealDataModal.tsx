@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Trash2, X, LogOut } from 'lucide-react';
 import { UserProfile } from '../types/gym';
 
@@ -28,6 +28,14 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
   );
   const [height, setHeight] = useState(userProfile.heightCm?.toString() || '');
   const [goal, setGoal] = useState(userProfile.goal || 'Hipertrofia');
+
+  useEffect(() => {
+    setName(userProfile.name || '');
+    setWeight(userProfile.weightKg?.toString() || '');
+    setTargetWeight(userProfile.targetWeightKg?.toString() || '');
+    setHeight(userProfile.heightCm?.toString() || '');
+    setGoal(userProfile.goal || 'Hipertrofia');
+  }, [userProfile, isOpen]);
 
   if (!isOpen) return null;
 

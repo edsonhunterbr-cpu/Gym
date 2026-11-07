@@ -46,55 +46,80 @@ import { calculate1RM } from './utils/calculations';
 
 type NavigationTab = 'workout' | 'sheets' | 'calendar' | 'stats' | 'exercises';
 
-function readUserStorage<T>(
-  userId: string,
-  key: string,
-  legacyKey: string,
-  fallback: T
-): T {
+function readIsolatedStorage<T>(userId: string, key: string, fallback: T): T {
   try {
-    const userRaw = localStorage.getItem(getUserStorageKey(userId, key));
-    if (userRaw) return JSON.parse(userRaw) as T;
-
-    const legacyRaw = localStorage.getItem(legacyKey);
-    if (legacyRaw) return JSON.parse(legacyRaw) as T;
+    const raw = localStorage.getItem(getUserStorageKey(userId, key));
+    if (raw) return JSON.parse(raw) as T;
   } catch {
     // Ignora erro de parse
   }
   return fallback;
 }
 
-export function App() {
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() =>
-    getCurrentSessionUser()
-  );
+interface AuthenticatedWorkspaceProps {
+  currentUser: AuthUser;
+  onUpdateAuthUser: (user: AuthUser) => void;
+  onLogout: () => void;
+}
 
-  const activeUserId = currentUser?.id || 'default';
-
+const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
+  currentUser,
+  onUpdateAuthUser,
+  onLogout,
+}) => {
+  const uid = currentUser.id;
   const [activeTab, setActiveTab] = useState<NavigationTab>('workout');
 
-  const [currentSplit, setCurrentSplit] = useState<TrainingSplitType>('ABCD');
-  const [sheets, setSheets] = useState<WorkoutSheet[]>(INITIAL_SHEETS);
-  const [weekSchedule, setWeekSchedule] = useState<WeekSchedulePlan>(
-    DEFAULT_WEEK_SCHEDULE
+  const [currentSplit, setCurrentSplit] = useState<TrainingSplitType>(() => {
+    const saved = localStorage.getItem(getUserStorageKey(uid, 'split'));
+    return (saved as TrainingSplitType) || 'ABCD';
+  });
+
+  const [sheets, setSheets] = useState<WorkoutSheet[]>(() =>
+    readIsolatedStorage(uid, 'sheets', INITIAL_SHEETS)
   );
-  const [whatsAppConfig, setWhatsAppConfig] = useState<WhatsAppConfig>({
-    phoneNumber: '',
-    scheduledHour: 7,
-    scheduledMinute: 0,
-    autoSendEnabled: true,
-  });
+
+  const [weekSchedule, setWeekSchedule] = useState<WeekSchedulePlan>(() =>
+    readIsolatedStorage(uid, 'week_schedule', DEFAULT_WEEK_SCHEDULE)
+  );
+
+  const [whatsAppConfig, setWhatsAppConfig] = useState<WhatsAppConfig>(() =>
+    readIsolatedStorage(uid, 'whatsapp', {
+      phoneNumber: currentUser.whatsapp || '',
+      scheduledHour: 7,
+      scheduledMinute: 0,
+      autoSendEnabled: true,
+    })
+  );
+
   const [exercises] = useState<Exercise[]>(INITIAL_EXERCISES);
-  const [workoutLogs, setWorkoutLogs] = useState<WorkoutLogEntry[]>([]);
-  const [prs, setPrs] = useState<Record<string, ExercisePR>>({});
-  const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
-  const [userProfile, setUserProfile] = useState<UserProfile>({
-    name: currentUser?.name || 'Atleta',
-    weightKg: currentUser?.weightKg || 75,
-    targetWeightKg: currentUser?.targetWeightKg || 80,
-    heightCm: currentUser?.heightCm || 175,
-    goal: currentUser?.goal || 'Hipertrofia',
-  });
+
+  const [workoutLogs, setWorkoutLogs] = useState<WorkoutLogEntry[]>(() =>
+    readIsolatedStorage(uid, 'logs', [])
+  );
+
+  const [prs, setPrs] = useState<Record<string, ExercisePR>>(() =>
+    readIsolatedStorage(uid, 'prs', {})
+  );
+
+  const [measurements, setMeasurements] = useState<BodyMeasurement[]>(() =>
+    readIsolatedStorage(uid, 'measurements', [
+      {
+        id: `m-init-${uid}`,
+        date: new Date().toISOString().slice(0, 10),
+        weightKg: currentUser.weightKg || 75,
+      },
+    ])
+  );
+
+  // Sempre prioriza os dados reais da conta recém-criada/logada (currentUser)
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => ({
+    name: currentUser.name,
+    weightKg: currentUser.weightKg,
+    targetWeightKg: currentUser.targetWeightKg,
+    heightCm: currentUser.heightCm,
+    goal: currentUser.goal,
+  }));
 
   const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
@@ -103,151 +128,70 @@ export function App() {
   const [timerSeconds, setTimerSeconds] = useState(60);
   const [isTimerOpen, setIsTimerOpen] = useState(false);
 
-  // Carrega os dados isolados do usuário sempre que o usuário logado mudar
+  // Salva alterações isoladas por usuário
   useEffect(() => {
-    if (!currentUser) return;
-    const uid = currentUser.id;
+    localStorage.setItem(getUserStorageKey(uid, 'split'), currentSplit);
+  }, [currentSplit, uid]);
 
-    const savedSplit = localStorage.getItem(getUserStorageKey(uid, 'split'));
-    setCurrentSplit((savedSplit as TrainingSplitType) || 'ABCD');
-
-    setSheets(readUserStorage(uid, 'sheets', 'gym_pro_sheets', INITIAL_SHEETS));
-    setWeekSchedule(
-      readUserStorage(
-        uid,
-        'week_schedule',
-        'gym_pro_week_schedule',
-        DEFAULT_WEEK_SCHEDULE
-      )
-    );
-    setWorkoutLogs(readUserStorage(uid, 'logs', 'gym_pro_logs', []));
-    setPrs(readUserStorage(uid, 'prs', 'gym_pro_prs', {}));
-    setMeasurements(
-      readUserStorage(uid, 'measurements', 'gym_pro_measurements', [])
-    );
-
-    const savedWa = readUserStorage<WhatsAppConfig | null>(
-      uid,
-      'whatsapp',
-      'gym_pro_whatsapp',
-      null
-    );
-    setWhatsAppConfig(
-      savedWa || {
-        phoneNumber: currentUser.whatsapp || '',
-        scheduledHour: 7,
-        scheduledMinute: 0,
-        autoSendEnabled: true,
-      }
-    );
-
-    const savedProfile = readUserStorage<UserProfile | null>(
-      uid,
-      'profile',
-      'gym_pro_profile',
-      null
-    );
-    setUserProfile(
-      savedProfile || {
-        name: currentUser.name,
-        weightKg: currentUser.weightKg,
-        targetWeightKg: currentUser.targetWeightKg,
-        heightCm: currentUser.heightCm,
-        goal: currentUser.goal,
-      }
-    );
-  }, [currentUser]);
-
-  // Persistência isolada por usuário
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'split'),
-      currentSplit
-    );
-  }, [currentSplit, activeUserId, currentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(
-      getUserStorageKey(activeUserId, 'sheets'),
+      getUserStorageKey(uid, 'sheets'),
       JSON.stringify(sheets)
     );
-  }, [sheets, activeUserId, currentUser]);
+  }, [sheets, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'week_schedule'),
+      getUserStorageKey(uid, 'week_schedule'),
       JSON.stringify(weekSchedule)
     );
-  }, [weekSchedule, activeUserId, currentUser]);
+  }, [weekSchedule, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'logs'),
+      getUserStorageKey(uid, 'logs'),
       JSON.stringify(workoutLogs)
     );
-  }, [workoutLogs, activeUserId, currentUser]);
+  }, [workoutLogs, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(
-      getUserStorageKey(activeUserId, 'prs'),
-      JSON.stringify(prs)
-    );
-  }, [prs, activeUserId, currentUser]);
+    localStorage.setItem(getUserStorageKey(uid, 'prs'), JSON.stringify(prs));
+  }, [prs, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'measurements'),
+      getUserStorageKey(uid, 'measurements'),
       JSON.stringify(measurements)
     );
-  }, [measurements, activeUserId, currentUser]);
+  }, [measurements, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'profile'),
+      getUserStorageKey(uid, 'profile'),
       JSON.stringify(userProfile)
     );
-  }, [userProfile, activeUserId, currentUser]);
+  }, [userProfile, uid]);
 
   useEffect(() => {
-    if (!currentUser) return;
     localStorage.setItem(
-      getUserStorageKey(activeUserId, 'whatsapp'),
+      getUserStorageKey(uid, 'whatsapp'),
       JSON.stringify(whatsAppConfig)
     );
-  }, [whatsAppConfig, activeUserId, currentUser]);
+  }, [whatsAppConfig, uid]);
 
   const handleUpdateUserProfile = (newProfile: UserProfile) => {
     setUserProfile(newProfile);
-    if (currentUser) {
-      const updatedUser: AuthUser = {
-        ...currentUser,
-        name: newProfile.name,
-        weightKg: newProfile.weightKg,
-        targetWeightKg: newProfile.targetWeightKg,
-        heightCm: newProfile.heightCm,
-        goal: newProfile.goal,
-      };
-      setCurrentUser(updatedUser);
-      setCurrentSessionUser(updatedUser);
-    }
+    const updatedUser: AuthUser = {
+      ...currentUser,
+      name: newProfile.name,
+      weightKg: newProfile.weightKg,
+      targetWeightKg: newProfile.targetWeightKg,
+      heightCm: newProfile.heightCm,
+      goal: newProfile.goal,
+    };
+    onUpdateAuthUser(updatedUser);
+    setCurrentSessionUser(updatedUser);
   };
-
-  const handleLogout = () => {
-    logoutUser();
-    setCurrentUser(null);
-    setActiveTab('workout');
-  };
-
-  if (!currentUser) {
-    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
-  }
 
   const handleApplySplit = (
     newSplit: TrainingSplitType,
@@ -410,20 +354,14 @@ export function App() {
                   onClick={() => setIsRealDataModalOpen(true)}
                   className="text-sm font-bold text-white flex items-center gap-1.5 truncate"
                 >
-                  <span className="truncate">
-                    {userProfile.name || 'Meu Treino'}
-                  </span>
+                  <span className="truncate">{userProfile.name}</span>
                   <span className="text-xs text-zinc-400 font-normal shrink-0">
                     • {userProfile.weightKg}kg
                   </span>
                 </button>
               </div>
               <p className="text-[11px] text-zinc-500 capitalize">
-                {new Date().toLocaleDateString('pt-BR', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                })}
+                {userProfile.goal} • {userProfile.heightCm}cm
               </p>
             </div>
           </div>
@@ -467,7 +405,7 @@ export function App() {
             </label>
 
             <button
-              onClick={handleLogout}
+              onClick={onLogout}
               title="Sair da Conta"
               className="p-2 text-zinc-400 hover:text-red-400 bg-zinc-900 border border-zinc-800 rounded-lg transition"
             >
@@ -547,7 +485,7 @@ export function App() {
           setPrs({});
           setMeasurements([]);
         }}
-        onLogout={handleLogout}
+        onLogout={onLogout}
       />
 
       <WhatsAppModal
@@ -640,6 +578,30 @@ export function App() {
         </div>
       </nav>
     </div>
+  );
+};
+
+export function App() {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() =>
+    getCurrentSessionUser()
+  );
+
+  const handleLogout = () => {
+    logoutUser();
+    setCurrentUser(null);
+  };
+
+  if (!currentUser) {
+    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
+  }
+
+  return (
+    <AuthenticatedWorkspace
+      key={currentUser.id}
+      currentUser={currentUser}
+      onUpdateAuthUser={(updated) => setCurrentUser(updated)}
+      onLogout={handleLogout}
+    />
   );
 }
 
