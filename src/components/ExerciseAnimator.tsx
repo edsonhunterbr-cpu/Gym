@@ -1,20 +1,56 @@
 import React, { useState, useEffect } from 'react';
 import { MuscleGroup } from '../types/gym';
+import {
+  getGifPathByExerciseId,
+  fetchExercisesDataset,
+  resolveDatasetMediaUrl,
+} from '../services/exerciseDatasetService';
 
 interface ExerciseAnimatorProps {
   exerciseId: string;
   targetMuscle?: MuscleGroup;
   compact?: boolean;
+  /** Caminho ou URL opcional do GIF de `hasaneyldrm/exercises-dataset` */
+  gifUrl?: string;
 }
 
 export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
   exerciseId,
   targetMuscle,
   compact = false,
+  gifUrl,
 }) => {
   const [phase, setPhase] = useState(0);
+  const [useRawFallback, setUseRawFallback] = useState(false);
+  const [gifFailed, setGifFailed] = useState(false);
+  const [dynamicGifPath, setDynamicGifPath] = useState<string | undefined>(() =>
+    getGifPathByExerciseId(exerciseId)
+  );
 
   useEffect(() => {
+    const immediate = getGifPathByExerciseId(exerciseId);
+    setDynamicGifPath(immediate);
+    if (!immediate && !gifUrl && /^[0-9]{4}$/.test(exerciseId)) {
+      fetchExercisesDataset()
+        .then(() => {
+          setDynamicGifPath(getGifPathByExerciseId(exerciseId));
+        })
+        .catch(() => {});
+    }
+  }, [exerciseId, gifUrl]);
+
+  const resolvedGifPath = gifUrl || dynamicGifPath;
+  const fullGifUrl = resolvedGifPath
+    ? resolveDatasetMediaUrl(resolvedGifPath, useRawFallback)
+    : '';
+
+  useEffect(() => {
+    setGifFailed(false);
+    setUseRawFallback(false);
+  }, [exerciseId, gifUrl]);
+
+  useEffect(() => {
+    if (fullGifUrl && !gifFailed) return;
     let animationFrame: number;
     const startTime = performance.now();
     const period = 2400;
@@ -28,7 +64,7 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
 
     animationFrame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animationFrame);
-  }, []);
+  }, [fullGifUrl, gifFailed]);
 
   const eqColor = '#27272a'; // zinc-800
   const bodyColor = '#a1a1aa'; // zinc-400
@@ -521,12 +557,59 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
     }
   };
 
+  const handleGifError = () => {
+    if (!useRawFallback) {
+      setUseRawFallback(true);
+    } else {
+      setGifFailed(true);
+    }
+  };
+
   if (compact) {
+    if (fullGifUrl && !gifFailed) {
+      return (
+        <div className="w-12 h-12 rounded-xl bg-white border border-zinc-800 flex items-center justify-center overflow-hidden flex-shrink-0">
+          <img
+            src={fullGifUrl}
+            alt={exerciseId}
+            loading="lazy"
+            onError={handleGifError}
+            className="w-full h-full object-contain"
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center overflow-hidden flex-shrink-0">
         <svg viewBox="25 15 150 145" className="w-full h-full">
           {renderBiomechanics()}
         </svg>
+      </div>
+    );
+  }
+
+  if (fullGifUrl && !gifFailed) {
+    return (
+      <div className="w-full h-56 bg-zinc-950 rounded-xl border border-zinc-800 flex flex-col items-center justify-between p-3 overflow-hidden">
+        <div className="w-full flex items-center justify-between px-1">
+          <span className="text-[11px] font-medium text-zinc-400">
+            Execução Anatômica 3D
+          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20">
+            {targetMuscle || 'Músculo Ativo'}
+          </span>
+        </div>
+
+        <div className="w-40 h-40 rounded-xl bg-white flex items-center justify-center overflow-hidden my-1">
+          <img
+            src={fullGifUrl}
+            alt={exerciseId}
+            loading="lazy"
+            onError={handleGifError}
+            className="w-full h-full object-contain"
+          />
+        </div>
       </div>
     );
   }

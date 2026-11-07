@@ -25,7 +25,8 @@ export interface Exercise {
   secondaryMuscles?: MuscleGroup[];
   equipment: EquipmentType;
   instructions: string[];
-  tips: string;
+  tips?: string;
+  gif_url?: string;
 }
 
 export interface SetEntry {
