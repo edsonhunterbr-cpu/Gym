@@ -1,23 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Dumbbell, 
-  Calendar as CalendarIcon, 
-  FileSpreadsheet, 
-  BarChart2, 
-  BookOpen, 
-  Download, 
-  Upload, 
+import {
+  Dumbbell,
+  Calendar as CalendarIcon,
+  FileSpreadsheet,
+  BarChart2,
+  BookOpen,
+  Download,
+  Upload,
   Layers,
   MessageSquare,
-  User
+  User,
+  LogOut,
 } from 'lucide-react';
-import { 
-  WorkoutSheet, 
-  WorkoutLogEntry, 
-  ExercisePR, 
-  UserProfile, 
-  Exercise, 
-  BodyMeasurement 
+import {
+  WorkoutSheet,
+  WorkoutLogEntry,
+  ExercisePR,
+  UserProfile,
+  Exercise,
+  BodyMeasurement,
 } from './types/gym';
 import { TrainingSplitType } from './types/splits';
 import { WeekSchedulePlan, DEFAULT_WEEK_SCHEDULE } from './types/schedule';
@@ -32,115 +33,234 @@ import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { SplitSelectorModal } from './components/SplitSelectorModal';
 import { WhatsAppModal } from './components/WhatsAppModal';
 import { RealDataModal } from './components/RealDataModal';
+import { AuthScreen } from './components/AuthScreen';
+import {
+  AuthUser,
+  getCurrentSessionUser,
+  setCurrentSessionUser,
+  logoutUser,
+  getUserStorageKey,
+} from './services/authService';
 import { WhatsAppConfig } from './utils/whatsapp';
 import { calculate1RM } from './utils/calculations';
 
 type NavigationTab = 'workout' | 'sheets' | 'calendar' | 'stats' | 'exercises';
 
+function readUserStorage<T>(
+  userId: string,
+  key: string,
+  legacyKey: string,
+  fallback: T
+): T {
+  try {
+    const userRaw = localStorage.getItem(getUserStorageKey(userId, key));
+    if (userRaw) return JSON.parse(userRaw) as T;
+
+    const legacyRaw = localStorage.getItem(legacyKey);
+    if (legacyRaw) return JSON.parse(legacyRaw) as T;
+  } catch {
+    // Ignora erro de parse
+  }
+  return fallback;
+}
+
 export function App() {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() =>
+    getCurrentSessionUser()
+  );
+
+  const activeUserId = currentUser?.id || 'default';
+
   const [activeTab, setActiveTab] = useState<NavigationTab>('workout');
 
-  const [currentSplit, setCurrentSplit] = useState<TrainingSplitType>(() => {
-    const saved = localStorage.getItem('gym_pro_split');
-    return (saved as TrainingSplitType) || 'ABCD';
+  const [currentSplit, setCurrentSplit] = useState<TrainingSplitType>('ABCD');
+  const [sheets, setSheets] = useState<WorkoutSheet[]>(INITIAL_SHEETS);
+  const [weekSchedule, setWeekSchedule] = useState<WeekSchedulePlan>(
+    DEFAULT_WEEK_SCHEDULE
+  );
+  const [whatsAppConfig, setWhatsAppConfig] = useState<WhatsAppConfig>({
+    phoneNumber: '',
+    scheduledHour: 7,
+    scheduledMinute: 0,
+    autoSendEnabled: true,
   });
-
-  const [sheets, setSheets] = useState<WorkoutSheet[]>(() => {
-    const saved = localStorage.getItem('gym_pro_sheets');
-    return saved ? JSON.parse(saved) : INITIAL_SHEETS;
-  });
-
-  const [weekSchedule, setWeekSchedule] = useState<WeekSchedulePlan>(() => {
-    const saved = localStorage.getItem('gym_pro_week_schedule');
-    return saved ? JSON.parse(saved) : DEFAULT_WEEK_SCHEDULE;
+  const [exercises] = useState<Exercise[]>(INITIAL_EXERCISES);
+  const [workoutLogs, setWorkoutLogs] = useState<WorkoutLogEntry[]>([]);
+  const [prs, setPrs] = useState<Record<string, ExercisePR>>({});
+  const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
+  const [userProfile, setUserProfile] = useState<UserProfile>({
+    name: currentUser?.name || 'Atleta',
+    weightKg: currentUser?.weightKg || 75,
+    targetWeightKg: currentUser?.targetWeightKg || 80,
+    heightCm: currentUser?.heightCm || 175,
+    goal: currentUser?.goal || 'Hipertrofia',
   });
 
   const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [isRealDataModalOpen, setIsRealDataModalOpen] = useState(false);
 
-  const [whatsAppConfig, setWhatsAppConfig] = useState<WhatsAppConfig>(() => {
-    const saved = localStorage.getItem('gym_pro_whatsapp');
-    return saved ? JSON.parse(saved) : {
-      phoneNumber: '31972242378',
-      scheduledHour: 7,
-      scheduledMinute: 0,
-      autoSendEnabled: true,
-    };
-  });
-
-  const [exercises] = useState<Exercise[]>(() => {
-    const saved = localStorage.getItem('gym_pro_exercises');
-    return saved ? JSON.parse(saved) : INITIAL_EXERCISES;
-  });
-
-  const [workoutLogs, setWorkoutLogs] = useState<WorkoutLogEntry[]>(() => {
-    const saved = localStorage.getItem('gym_pro_logs');
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  const [prs, setPrs] = useState<Record<string, ExercisePR>>(() => {
-    const saved = localStorage.getItem('gym_pro_prs');
-    return saved ? JSON.parse(saved) : {};
-  });
-
-  const [measurements, setMeasurements] = useState<BodyMeasurement[]>(() => {
-    const saved = localStorage.getItem('gym_pro_measurements');
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('gym_pro_profile');
-    return saved ? JSON.parse(saved) : {
-      name: 'Edson',
-      weightKg: 78.5,
-      targetWeightKg: 82,
-      heightCm: 178,
-      goal: 'Hipertrofia',
-    };
-  });
-
   const [timerSeconds, setTimerSeconds] = useState(60);
   const [isTimerOpen, setIsTimerOpen] = useState(false);
 
+  // Carrega os dados isolados do usuário sempre que o usuário logado mudar
   useEffect(() => {
-    localStorage.setItem('gym_pro_split', currentSplit);
-  }, [currentSplit]);
+    if (!currentUser) return;
+    const uid = currentUser.id;
+
+    const savedSplit = localStorage.getItem(getUserStorageKey(uid, 'split'));
+    setCurrentSplit((savedSplit as TrainingSplitType) || 'ABCD');
+
+    setSheets(readUserStorage(uid, 'sheets', 'gym_pro_sheets', INITIAL_SHEETS));
+    setWeekSchedule(
+      readUserStorage(
+        uid,
+        'week_schedule',
+        'gym_pro_week_schedule',
+        DEFAULT_WEEK_SCHEDULE
+      )
+    );
+    setWorkoutLogs(readUserStorage(uid, 'logs', 'gym_pro_logs', []));
+    setPrs(readUserStorage(uid, 'prs', 'gym_pro_prs', {}));
+    setMeasurements(
+      readUserStorage(uid, 'measurements', 'gym_pro_measurements', [])
+    );
+
+    const savedWa = readUserStorage<WhatsAppConfig | null>(
+      uid,
+      'whatsapp',
+      'gym_pro_whatsapp',
+      null
+    );
+    setWhatsAppConfig(
+      savedWa || {
+        phoneNumber: currentUser.whatsapp || '',
+        scheduledHour: 7,
+        scheduledMinute: 0,
+        autoSendEnabled: true,
+      }
+    );
+
+    const savedProfile = readUserStorage<UserProfile | null>(
+      uid,
+      'profile',
+      'gym_pro_profile',
+      null
+    );
+    setUserProfile(
+      savedProfile || {
+        name: currentUser.name,
+        weightKg: currentUser.weightKg,
+        targetWeightKg: currentUser.targetWeightKg,
+        heightCm: currentUser.heightCm,
+        goal: currentUser.goal,
+      }
+    );
+  }, [currentUser]);
+
+  // Persistência isolada por usuário
+  useEffect(() => {
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'split'),
+      currentSplit
+    );
+  }, [currentSplit, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_sheets', JSON.stringify(sheets));
-  }, [sheets]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'sheets'),
+      JSON.stringify(sheets)
+    );
+  }, [sheets, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_week_schedule', JSON.stringify(weekSchedule));
-  }, [weekSchedule]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'week_schedule'),
+      JSON.stringify(weekSchedule)
+    );
+  }, [weekSchedule, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_logs', JSON.stringify(workoutLogs));
-  }, [workoutLogs]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'logs'),
+      JSON.stringify(workoutLogs)
+    );
+  }, [workoutLogs, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_prs', JSON.stringify(prs));
-  }, [prs]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'prs'),
+      JSON.stringify(prs)
+    );
+  }, [prs, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_measurements', JSON.stringify(measurements));
-  }, [measurements]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'measurements'),
+      JSON.stringify(measurements)
+    );
+  }, [measurements, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_profile', JSON.stringify(userProfile));
-  }, [userProfile]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'profile'),
+      JSON.stringify(userProfile)
+    );
+  }, [userProfile, activeUserId, currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('gym_pro_whatsapp', JSON.stringify(whatsAppConfig));
-  }, [whatsAppConfig]);
+    if (!currentUser) return;
+    localStorage.setItem(
+      getUserStorageKey(activeUserId, 'whatsapp'),
+      JSON.stringify(whatsAppConfig)
+    );
+  }, [whatsAppConfig, activeUserId, currentUser]);
 
-  const handleApplySplit = (newSplit: TrainingSplitType, newSheets: WorkoutSheet[]) => {
+  const handleUpdateUserProfile = (newProfile: UserProfile) => {
+    setUserProfile(newProfile);
+    if (currentUser) {
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        name: newProfile.name,
+        weightKg: newProfile.weightKg,
+        targetWeightKg: newProfile.targetWeightKg,
+        heightCm: newProfile.heightCm,
+        goal: newProfile.goal,
+      };
+      setCurrentUser(updatedUser);
+      setCurrentSessionUser(updatedUser);
+    }
+  };
+
+  const handleLogout = () => {
+    logoutUser();
+    setCurrentUser(null);
+    setActiveTab('workout');
+  };
+
+  if (!currentUser) {
+    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
+  }
+
+  const handleApplySplit = (
+    newSplit: TrainingSplitType,
+    newSheets: WorkoutSheet[]
+  ) => {
     setCurrentSplit(newSplit);
     setSheets(newSheets);
   };
 
-  const handleFinishWorkout = (completedSheet: WorkoutSheet, durationMinutes: number) => {
+  const handleFinishWorkout = (
+    completedSheet: WorkoutSheet,
+    durationMinutes: number
+  ) => {
     let sessionTotalVolume = 0;
     const newPrs = { ...prs };
 
@@ -212,7 +332,9 @@ export function App() {
     setWorkoutLogs((prev) => [newLog, ...prev]);
     setPrs(newPrs);
 
-    alert(`Treino salvo! Volume: ${sessionTotalVolume} kg (${durationMinutes} min).`);
+    alert(
+      `Treino salvo! Volume: ${sessionTotalVolume} kg (${durationMinutes} min).`
+    );
   };
 
   const handleSaveSheet = (sheetToSave: WorkoutSheet) => {
@@ -229,12 +351,22 @@ export function App() {
   };
 
   const handleExportData = () => {
-    const data = { currentSplit, sheets, exercises, workoutLogs, prs, measurements, userProfile };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const data = {
+      currentSplit,
+      sheets,
+      exercises,
+      workoutLogs,
+      prs,
+      measurements,
+      userProfile,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `meu-treino-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `treino-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   };
 
@@ -250,7 +382,7 @@ export function App() {
         if (parsed.workoutLogs) setWorkoutLogs(parsed.workoutLogs);
         if (parsed.prs) setPrs(parsed.prs);
         if (parsed.measurements) setMeasurements(parsed.measurements);
-        if (parsed.userProfile) setUserProfile(parsed.userProfile);
+        if (parsed.userProfile) handleUpdateUserProfile(parsed.userProfile);
         alert('Dados restaurados!');
       } catch {
         alert('Arquivo inválido.');
@@ -261,34 +393,42 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col justify-between pb-20">
-      {/* Header Pessoal Limpo para Celular */}
+      {/* Header Limpo para Celular */}
       <header className="sticky top-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3">
         <div className="max-w-xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setIsRealDataModalOpen(true)}
-              className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-green-500 font-bold text-xs"
-              title="Meus Dados"
+              className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-green-500 font-bold text-xs shrink-0"
+              title="Minha Conta"
             >
               <User className="w-4 h-4" />
             </button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setIsRealDataModalOpen(true)}
-                  className="text-sm font-bold text-white flex items-center gap-1.5"
+                  className="text-sm font-bold text-white flex items-center gap-1.5 truncate"
                 >
-                  <span>{userProfile.name || 'Meu Treino'}</span>
-                  <span className="text-xs text-zinc-400 font-normal">• {userProfile.weightKg}kg</span>
+                  <span className="truncate">
+                    {userProfile.name || 'Meu Treino'}
+                  </span>
+                  <span className="text-xs text-zinc-400 font-normal shrink-0">
+                    • {userProfile.weightKg}kg
+                  </span>
                 </button>
               </div>
               <p className="text-[11px] text-zinc-500 capitalize">
-                {new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
+                {new Date().toLocaleDateString('pt-BR', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                })}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setIsSplitModalOpen(true)}
               className="px-2.5 py-1.5 bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 rounded-lg flex items-center gap-1"
@@ -318,8 +458,21 @@ export function App() {
               className="p-2 text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg cursor-pointer"
             >
               <Upload className="w-4 h-4" />
-              <input type="file" accept=".json" onChange={handleImportData} className="hidden" />
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleImportData}
+                className="hidden"
+              />
             </label>
+
+            <button
+              onClick={handleLogout}
+              title="Sair da Conta"
+              className="p-2 text-zinc-400 hover:text-red-400 bg-zinc-900 border border-zinc-800 rounded-lg transition"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
@@ -371,15 +524,15 @@ export function App() {
             workoutLogs={workoutLogs}
             userProfile={userProfile}
             measurements={measurements}
-            onUpdateProfile={setUserProfile}
+            onUpdateProfile={handleUpdateUserProfile}
             onAddMeasurement={(m) => setMeasurements([m, ...measurements])}
-            onDeleteMeasurement={(id) => setMeasurements(measurements.filter(m => m.id !== id))}
+            onDeleteMeasurement={(id) =>
+              setMeasurements(measurements.filter((m) => m.id !== id))
+            }
           />
         )}
 
-        {activeTab === 'exercises' && (
-          <ExerciseLibrary exercises={exercises} />
-        )}
+        {activeTab === 'exercises' && <ExerciseLibrary exercises={exercises} />}
       </main>
 
       {/* Modais */}
@@ -387,18 +540,24 @@ export function App() {
         isOpen={isRealDataModalOpen}
         onClose={() => setIsRealDataModalOpen(false)}
         userProfile={userProfile}
-        onSaveProfile={setUserProfile}
+        userEmail={currentUser.email}
+        onSaveProfile={handleUpdateUserProfile}
         onClearDemoData={() => {
           setWorkoutLogs([]);
           setPrs({});
           setMeasurements([]);
         }}
+        onLogout={handleLogout}
       />
 
       <WhatsAppModal
         isOpen={isWhatsAppModalOpen}
         onClose={() => setIsWhatsAppModalOpen(false)}
-        todaySheet={sheets.find(s => s.dayOfWeek === new Date().getDay()) || sheets[0] || null}
+        todaySheet={
+          sheets.find((s) => s.dayOfWeek === new Date().getDay()) ||
+          sheets[0] ||
+          null
+        }
         config={whatsAppConfig}
         onSaveConfig={setWhatsAppConfig}
       />
@@ -422,7 +581,9 @@ export function App() {
           <button
             onClick={() => setActiveTab('workout')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-              activeTab === 'workout' ? 'text-green-500 font-semibold' : 'text-zinc-500'
+              activeTab === 'workout'
+                ? 'text-green-500 font-semibold'
+                : 'text-zinc-500'
             }`}
           >
             <Dumbbell className="w-5 h-5" />
@@ -432,7 +593,9 @@ export function App() {
           <button
             onClick={() => setActiveTab('sheets')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-              activeTab === 'sheets' ? 'text-green-500 font-semibold' : 'text-zinc-500'
+              activeTab === 'sheets'
+                ? 'text-green-500 font-semibold'
+                : 'text-zinc-500'
             }`}
           >
             <FileSpreadsheet className="w-5 h-5" />
@@ -442,7 +605,9 @@ export function App() {
           <button
             onClick={() => setActiveTab('calendar')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-              activeTab === 'calendar' ? 'text-green-500 font-semibold' : 'text-zinc-500'
+              activeTab === 'calendar'
+                ? 'text-green-500 font-semibold'
+                : 'text-zinc-500'
             }`}
           >
             <CalendarIcon className="w-5 h-5" />
@@ -452,7 +617,9 @@ export function App() {
           <button
             onClick={() => setActiveTab('stats')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-              activeTab === 'stats' ? 'text-green-500 font-semibold' : 'text-zinc-500'
+              activeTab === 'stats'
+                ? 'text-green-500 font-semibold'
+                : 'text-zinc-500'
             }`}
           >
             <BarChart2 className="w-5 h-5" />
@@ -462,7 +629,9 @@ export function App() {
           <button
             onClick={() => setActiveTab('exercises')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-              activeTab === 'exercises' ? 'text-green-500 font-semibold' : 'text-zinc-500'
+              activeTab === 'exercises'
+                ? 'text-green-500 font-semibold'
+                : 'text-zinc-500'
             }`}
           >
             <BookOpen className="w-5 h-5" />

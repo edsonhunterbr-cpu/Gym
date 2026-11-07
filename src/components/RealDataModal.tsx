@@ -1,25 +1,31 @@
 import React, { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Trash2, X, LogOut } from 'lucide-react';
 import { UserProfile } from '../types/gym';
 
 interface RealDataModalProps {
   isOpen: boolean;
   onClose: () => void;
   userProfile: UserProfile;
+  userEmail?: string;
   onSaveProfile: (profile: UserProfile) => void;
   onClearDemoData: () => void;
+  onLogout?: () => void;
 }
 
 export const RealDataModal: React.FC<RealDataModalProps> = ({
   isOpen,
   onClose,
   userProfile,
+  userEmail,
   onSaveProfile,
   onClearDemoData,
+  onLogout,
 }) => {
-  const [name, setName] = useState(userProfile.name || 'Edson');
+  const [name, setName] = useState(userProfile.name || '');
   const [weight, setWeight] = useState(userProfile.weightKg?.toString() || '');
-  const [targetWeight, setTargetWeight] = useState(userProfile.targetWeightKg?.toString() || '');
+  const [targetWeight, setTargetWeight] = useState(
+    userProfile.targetWeightKg?.toString() || ''
+  );
   const [height, setHeight] = useState(userProfile.heightCm?.toString() || '');
   const [goal, setGoal] = useState(userProfile.goal || 'Hipertrofia');
 
@@ -28,17 +34,17 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveProfile({
-      name: name || 'Edson',
-      weightKg: parseFloat(weight) || 78,
-      targetWeightKg: parseFloat(targetWeight) || 82,
-      heightCm: parseFloat(height) || 178,
+      name: name || 'Atleta',
+      weightKg: parseFloat(weight) || 75,
+      targetWeightKg: parseFloat(targetWeight) || 80,
+      heightCm: parseFloat(height) || 175,
       goal: goal || 'Hipertrofia',
     });
     onClose();
   };
 
   const handleResetToClean = () => {
-    if (confirm('Deseja zerar o histórico de treinos e medidas de exemplo?')) {
+    if (confirm('Deseja zerar o histórico de treinos e medidas desta conta?')) {
       onClearDemoData();
       onClose();
     }
@@ -49,12 +55,15 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
       <div className="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
           <div>
-            <h3 className="text-base font-bold text-white">Meus Dados</h3>
+            <h3 className="text-base font-bold text-white">Minha Conta & Dados</h3>
             <p className="text-xs text-zinc-400">
-              Peso, altura e objetivo atual
+              {userEmail ? `Conectado como ${userEmail}` : 'Peso, altura e objetivo atual'}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 text-zinc-400 hover:text-white rounded-lg">
+          <button
+            onClick={onClose}
+            className="p-2 text-zinc-400 hover:text-white rounded-lg"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -66,7 +75,7 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
             </label>
             <input
               type="text"
-              placeholder="Edson"
+              placeholder="Seu nome"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-green-500"
@@ -82,7 +91,7 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
                 type="number"
                 inputMode="decimal"
                 step="0.1"
-                placeholder="78.0"
+                placeholder="75.0"
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
@@ -97,7 +106,7 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
                 type="number"
                 inputMode="decimal"
                 step="0.1"
-                placeholder="82.0"
+                placeholder="80.0"
                 value={targetWeight}
                 onChange={(e) => setTargetWeight(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
@@ -113,7 +122,7 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
               <input
                 type="number"
                 inputMode="numeric"
-                placeholder="178"
+                placeholder="175"
                 value={height}
                 onChange={(e) => setHeight(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-green-500"
@@ -142,23 +151,34 @@ export const RealDataModal: React.FC<RealDataModalProps> = ({
               type="submit"
               className="w-full py-3 bg-green-500 hover:bg-green-400 text-zinc-950 font-bold rounded-xl text-sm transition active:scale-[0.99]"
             >
-              Salvar
+              Salvar Alterações
             </button>
           </div>
         </form>
 
-        <div className="pt-3 border-t border-zinc-800 flex items-center justify-between">
-          <span className="text-xs text-zinc-500">
-            Zerar histórico de exemplo
-          </span>
+        <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleResetToClean}
-            className="px-3 py-1.5 bg-zinc-800 hover:bg-red-500/20 text-zinc-300 hover:text-red-400 rounded-lg text-xs font-medium transition flex items-center gap-1.5"
+            className="px-3 py-2 bg-zinc-800 hover:bg-red-500/20 text-zinc-300 hover:text-red-400 rounded-xl text-xs font-medium transition flex items-center gap-1.5"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Limpar histórico
+            Zerar histórico
           </button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLogout();
+              }}
+              className="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sair da Conta
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
-const APP_CACHE = 'edson-treino-shell-v2';
-const DATA_MEDIA_CACHE = 'edson-treino-media-v2';
+const APP_CACHE = 'edson-treino-shell-v3';
+const DATA_MEDIA_CACHE = 'edson-treino-media-v3';
 
 const PRECACHE_URLS = [
   '/',
