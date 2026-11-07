@@ -28,6 +28,7 @@ import { CalendarView } from './components/CalendarView';
 import { StatsView } from './components/StatsView';
 import { ExerciseLibrary } from './components/ExerciseLibrary';
 import { RestTimer } from './components/RestTimer';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { SplitSelectorModal } from './components/SplitSelectorModal';
 import { WhatsAppModal } from './components/WhatsAppModal';
 import { RealDataModal } from './components/RealDataModal';
@@ -325,6 +326,7 @@ export function App() {
 
       {/* Conteúdo Centralizado estilo App Mobile */}
       <main className="max-w-xl w-full mx-auto p-3.5 sm:p-4 flex-1">
+        <PwaInstallPrompt />
         {activeTab === 'workout' && (
           <WorkoutView
             sheets={sheets}
