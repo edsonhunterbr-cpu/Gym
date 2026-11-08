@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Pause, RotateCcw, X } from 'lucide-react';
-import { formatTime, playBeepSound } from '../utils/calculations';
+import { Play, Pause, RotateCcw, X, Vibrate } from 'lucide-react';
+import {
+  formatTime,
+  playBeepSound,
+  playRestCompleteAlert,
+  triggerVibration,
+} from '../utils/calculations';
 
 interface RestTimerProps {
   initialSeconds: number;
@@ -32,12 +37,13 @@ export const RestTimer: React.FC<RestTimerProps> = ({
       interval = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
-            playBeepSound();
+            playRestCompleteAlert();
             if (onTimerComplete) onTimerComplete();
             return 0;
           }
           if (prev <= 4) {
-            playBeepSound();
+            triggerVibration(70);
+            playBeepSound(784, 0.15);
           }
           return prev - 1;
         });
@@ -53,9 +59,11 @@ export const RestTimer: React.FC<RestTimerProps> = ({
 
   if (!isOpen) return null;
 
-  const progressPercent = totalTime > 0 ? ((totalTime - timeLeft) / totalTime) * 100 : 100;
+  const progressPercent =
+    totalTime > 0 ? ((totalTime - timeLeft) / totalTime) * 100 : 100;
 
   const addTime = (seconds: number) => {
+    triggerVibration(40);
     setTimeLeft((prev) => Math.max(0, prev + seconds));
     setTotalTime((prev) => Math.max(prev, timeLeft + seconds));
   };
@@ -71,10 +79,17 @@ export const RestTimer: React.FC<RestTimerProps> = ({
 
       <div className="flex items-center justify-between">
         <div>
-          <div className="text-[11px] text-zinc-400 font-medium">
-            Descanso
+          <div className="text-[11px] text-zinc-400 font-medium flex items-center gap-1">
+            <Vibrate className="w-3 h-3 text-green-400" />
+            <span>
+              {timeLeft === 0 ? 'Descanso concluído!' : 'Descanso (Vibra no 0s)'}
+            </span>
           </div>
-          <div className={`text-2xl font-bold font-mono tracking-tight ${timeLeft === 0 ? 'text-green-400' : 'text-white'}`}>
+          <div
+            className={`text-2xl font-bold font-mono tracking-tight ${
+              timeLeft === 0 ? 'text-green-400 animate-pulse' : 'text-white'
+            }`}
+          >
             {formatTime(timeLeft)}
           </div>
         </div>
@@ -96,7 +111,11 @@ export const RestTimer: React.FC<RestTimerProps> = ({
             onClick={() => setIsActive(!isActive)}
             className="p-2.5 bg-green-500 text-zinc-950 font-bold rounded-xl active:scale-95 transition mx-0.5"
           >
-            {isActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            {isActive ? (
+              <Pause className="w-4 h-4" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
           </button>
           <button
             onClick={() => {

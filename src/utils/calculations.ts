@@ -40,22 +40,49 @@ export function formatTime(seconds: number): string {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function playBeepSound() {
+/**
+ * Aciona vibração física no celular (Navigator Vibrate API)
+ */
+export function triggerVibration(pattern: number | number[] = 120): void {
   try {
-    const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignora caso o dispositivo bloqueie vibração
+  }
+}
+
+export function playBeepSound(freq = 880, durationSec = 0.25) {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const audioCtx = new AudioCtx();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, audioCtx.currentTime); // Tom lá A5
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
 
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + 0.4);
+    osc.stop(audioCtx.currentTime + durationSec);
   } catch {
-    // Silently ignore if audio context is restricted
+    // Ignora caso o contexto de áudio esteja restrito
   }
+}
+
+/**
+ * Alerta completo de fim de descanso (Vibração tripla forte + Bip duplo)
+ */
+export function playRestCompleteAlert() {
+  triggerVibration([300, 120, 300, 120, 450]);
+  playBeepSound(1046.5, 0.35);
+  setTimeout(() => {
+    playBeepSound(1318.5, 0.45);
+  }, 280);
 }

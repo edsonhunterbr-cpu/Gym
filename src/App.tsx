@@ -38,6 +38,7 @@ import { SplitSelectorModal } from './components/SplitSelectorModal';
 import { WhatsAppModal } from './components/WhatsAppModal';
 import { RealDataModal } from './components/RealDataModal';
 import { SmartwatchModal } from './components/SmartwatchModal';
+import { DailyHabitsBar } from './components/DailyHabitsBar';
 import { AuthScreen } from './components/AuthScreen';
 import { useSmartwatch } from './hooks/useSmartwatch';
 import {
@@ -505,6 +506,12 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
           </div>
         )}
 
+        {(activeTab === 'workout' || activeTab === 'stats') && (
+          <div className="mb-3.5">
+            <DailyHabitsBar userId={uid} weightKg={userProfile.weightKg} />
+          </div>
+        )}
+
         {activeTab === 'workout' && (
           <WorkoutView
             sheets={sheets}
@@ -547,6 +554,7 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
           <StatsView
             prs={prs}
             workoutLogs={workoutLogs}
+            sheets={sheets}
             userProfile={userProfile}
             measurements={measurements}
             onUpdateProfile={handleUpdateUserProfile}

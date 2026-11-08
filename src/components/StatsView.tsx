@@ -4,12 +4,14 @@ import {
   Trash2,
   ArrowUpRight
 } from 'lucide-react';
-import { ExercisePR, WorkoutLogEntry, UserProfile, BodyMeasurement } from '../types/gym';
+import { ExercisePR, WorkoutLogEntry, UserProfile, BodyMeasurement, WorkoutSheet } from '../types/gym';
 import { MuscleMap } from './MuscleMap';
+import { ExerciseEvolutionChart } from './ExerciseEvolutionChart';
 
 interface StatsViewProps {
   prs: Record<string, ExercisePR>;
   workoutLogs: WorkoutLogEntry[];
+  sheets?: WorkoutSheet[];
   userProfile: UserProfile;
   measurements: BodyMeasurement[];
   onUpdateProfile: (profile: UserProfile) => void;
@@ -20,6 +22,7 @@ interface StatsViewProps {
 export const StatsView: React.FC<StatsViewProps> = ({
   prs,
   workoutLogs,
+  sheets = [],
   userProfile,
   measurements,
   onUpdateProfile,
@@ -109,6 +112,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
           <div className="text-xl font-bold text-white mt-0.5">{userProfile.weightKg} kg</div>
         </div>
       </div>
+
+      {/* Gráfico de Evolução de Carga por Exercício */}
+      <ExerciseEvolutionChart
+        workoutLogs={workoutLogs}
+        sheets={sheets}
+        prs={prs}
+      />
 
       {/* Medidas Corporais */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
