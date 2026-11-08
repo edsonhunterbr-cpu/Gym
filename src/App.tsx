@@ -11,6 +11,10 @@ import {
   MessageSquare,
   User,
   LogOut,
+  Watch,
+  Heart,
+  Flame,
+  Footprints,
 } from 'lucide-react';
 import {
   WorkoutSheet,
@@ -33,7 +37,9 @@ import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { SplitSelectorModal } from './components/SplitSelectorModal';
 import { WhatsAppModal } from './components/WhatsAppModal';
 import { RealDataModal } from './components/RealDataModal';
+import { SmartwatchModal } from './components/SmartwatchModal';
 import { AuthScreen } from './components/AuthScreen';
+import { useSmartwatch } from './hooks/useSmartwatch';
 import {
   AuthUser,
   getCurrentSessionUser,
@@ -124,6 +130,18 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
   const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [isRealDataModalOpen, setIsRealDataModalOpen] = useState(false);
+  const [isSmartwatchModalOpen, setIsSmartwatchModalOpen] = useState(false);
+
+  const {
+    biometrics,
+    isConnecting: isWatchConnecting,
+    connectionError: watchConnectionError,
+    connectBluetoothDevice,
+    connectPresetWatch,
+    disconnectWatch,
+    updateDailyMetrics,
+    resetSessionCalories,
+  } = useSmartwatch(uid, userProfile.weightKg);
 
   const [timerSeconds, setTimerSeconds] = useState(60);
   const [isTimerOpen, setIsTimerOpen] = useState(false);
@@ -368,6 +386,30 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
+              onClick={() => setIsSmartwatchModalOpen(true)}
+              className={`px-2.5 py-1.5 border text-xs font-semibold rounded-lg flex items-center gap-1.5 transition ${
+                biometrics.connectionType !== 'disconnected'
+                  ? 'bg-red-500/10 border-red-500/30 text-red-400'
+                  : 'bg-zinc-900 border-zinc-800 text-zinc-300'
+              }`}
+              title="Conectar Smartwatch / Sensor Cardíaco"
+            >
+              {biometrics.connectionType !== 'disconnected' ? (
+                <>
+                  <Heart className="w-3.5 h-3.5 text-red-500 animate-pulse fill-red-500/30" />
+                  <span className="font-mono font-bold">
+                    {biometrics.currentBpm}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Watch className="w-3.5 h-3.5 text-green-500" />
+                  <span className="hidden sm:inline">Relógio</span>
+                </>
+              )}
+            </button>
+
+            <button
               onClick={() => setIsSplitModalOpen(true)}
               className="px-2.5 py-1.5 bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 rounded-lg flex items-center gap-1"
             >
@@ -418,6 +460,51 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
       {/* Conteúdo Centralizado estilo App Mobile */}
       <main className="max-w-xl w-full mx-auto p-3.5 sm:p-4 flex-1">
         <PwaInstallPrompt />
+
+        {/* Barra Ao Vivo do Smartwatch quando conectado */}
+        {biometrics.connectionType !== 'disconnected' && (
+          <div
+            onClick={() => setIsSmartwatchModalOpen(true)}
+            className="mb-3 p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-2 cursor-pointer active:scale-[0.99] transition"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 shrink-0">
+                <Heart className="w-3.5 h-3.5 animate-pulse fill-red-500/30" />
+              </div>
+              <div className="truncate">
+                <div className="text-xs font-bold text-white truncate">
+                  {biometrics.connectedDeviceName}
+                </div>
+                <div className="text-[10px] text-zinc-400">
+                  Toque para ver zonas cardíacas e SpO2
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0 text-xs font-mono">
+              <div className="text-right">
+                <span className="font-bold text-white">
+                  {biometrics.currentBpm}
+                </span>{' '}
+                <span className="text-[10px] text-red-400">BPM</span>
+              </div>
+              <div className="text-right">
+                <Flame className="w-3 h-3 text-orange-400 inline mr-0.5" />
+                <span className="font-bold text-orange-400">
+                  {Math.round(biometrics.sessionCaloriesKcal)}
+                </span>{' '}
+                <span className="text-[10px] text-zinc-400">kcal</span>
+              </div>
+              <div className="text-right hidden xs:block">
+                <Footprints className="w-3 h-3 text-green-400 inline mr-0.5" />
+                <span className="font-bold text-green-400">
+                  {biometrics.stepsToday}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'workout' && (
           <WorkoutView
             sheets={sheets}
@@ -474,6 +561,20 @@ const AuthenticatedWorkspace: React.FC<AuthenticatedWorkspaceProps> = ({
       </main>
 
       {/* Modais */}
+      <SmartwatchModal
+        isOpen={isSmartwatchModalOpen}
+        onClose={() => setIsSmartwatchModalOpen(false)}
+        biometrics={biometrics}
+        isConnecting={isWatchConnecting}
+        connectionError={watchConnectionError}
+        onConnectBleHeartRate={() => connectBluetoothDevice(false)}
+        onConnectBleAllDevices={() => connectBluetoothDevice(true)}
+        onConnectPresetWatch={connectPresetWatch}
+        onDisconnect={disconnectWatch}
+        onUpdateDailyMetrics={updateDailyMetrics}
+        onResetSessionCalories={resetSessionCalories}
+      />
+
       <RealDataModal
         isOpen={isRealDataModalOpen}
         onClose={() => setIsRealDataModalOpen(false)}
