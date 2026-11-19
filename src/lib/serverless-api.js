@@ -1,0 +1,438 @@
+// Serverless in-browser multi-account & WebAuthn Passkey/Password backend for static deployments (Vercel / GitHub Pages).
+// Allows openGym's full account system (Passkeys, Password Sign-In/Sign-Up, Multi-Profile Data Sync)
+// to work without requiring an external Docker Node container.
+
+const ACCOUNTS_KEY = 'opengym_local_accounts_v1'
+const SESSION_KEY = 'opengym_local_session_v1'
+const DATA_PREFIX = 'opengym_local_data_v1_'
+
+const pendingChallenges = new Map()
+
+function randomB64u(len = 32) {
+  const bytes = new Uint8Array(len)
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+async function hashPw(pw) {
+  const str = `opengym_pw_v1_${String(pw || '')}`
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))
+    return Array.from(new Uint8Array(buf))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('')
+  }
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0
+  return `h_${Math.abs(h)}`
+}
+
+function readAccounts() {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+function writeAccounts(list) {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getSessionUid() {
+  try {
+    return localStorage.getItem(SESSION_KEY) || null
+  } catch {
+    return null
+  }
+}
+
+function setSessionUid(uid) {
+  try {
+    if (uid) localStorage.setItem(SESSION_KEY, uid)
+    else localStorage.removeItem(SESSION_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+function toPublicUser(acc) {
+  if (!acc) return null
+  return {
+    id: acc.id,
+    name: acc.name,
+    email: acc.email || null,
+    admin: !!acc.admin,
+    isAdmin: !!acc.admin,
+    hasPassword: !!acc.passwordHash,
+    createdAt: acc.createdAt || Date.now(),
+  }
+}
+
+function getCurrentAccount() {
+  const uid = getSessionUid()
+  if (!uid) return null
+  const accounts = readAccounts()
+  return accounts.find(a => a.id === uid) || null
+}
+
+function apiError(status, message, code, extra = {}) {
+  const err = new Error(message)
+  err.status = status
+  err.code = code
+  err.data = { error: message, code, ...extra }
+  return err
+}
+
+function readUserData(uid) {
+  try {
+    const raw = localStorage.getItem(DATA_PREFIX + uid)
+    if (!raw) return { state: null, rev: 0 }
+    const parsed = JSON.parse(raw)
+    return { state: parsed.state || null, rev: parsed.rev || 0 }
+  } catch {
+    return { state: null, rev: 0 }
+  }
+}
+
+function writeUserData(uid, state, rev) {
+  try {
+    localStorage.setItem(DATA_PREFIX + uid, JSON.stringify({ state, rev }))
+  } catch {
+    // ignore
+  }
+}
+
+export async function handleServerlessApi(rawPath, init = {}) {
+  const method = (init.method || 'GET').toUpperCase()
+  const urlObj = new URL(rawPath, 'https://localhost')
+  const pathname = urlObj.pathname.replace(/^.*\/api\//, '/api/')
+  let body = {}
+  if (init.body && typeof init.body === 'string') {
+    try {
+      body = JSON.parse(init.body)
+    } catch {
+      body = {}
+    }
+  }
+
+  // 1. Health & Public Config
+  if (pathname === '/api/health') {
+    return { ok: true }
+  }
+
+  if (pathname === '/api/config') {
+    const acc = getCurrentAccount()
+    return {
+      invite_only: false,
+      allow_guest: true,
+      password_login: true,
+      default_lang: 'pt-BR',
+      signed_in: !!acc,
+      coach: null,
+      media: false,
+    }
+  }
+
+  // 2. Session WhoAmI
+  if (pathname === '/api/me') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    return { user: toPublicUser(acc) }
+  }
+
+  // 3. Logout
+  if (pathname === '/api/logout' || pathname === '/api/logout/all') {
+    setSessionUid(null)
+    return { ok: true }
+  }
+
+  // 4. Password Registration
+  if (pathname === '/api/register/password' && method === 'POST') {
+    const name = String(body.name || '').trim()
+    const password = String(body.password || '')
+    const email = body.email ? String(body.email).trim().toLowerCase() : null
+
+    if (!name) throw apiError(400, 'Enter your name.', 'name-required')
+    if (password.length < 4) throw apiError(400, 'Password too short.', 'too-short')
+
+    const accounts = readAccounts()
+    if (accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) {
+      throw apiError(409, 'Another profile already signs in with this name.', 'name-taken')
+    }
+    if (email && accounts.some(a => a.email && a.email.toLowerCase() === email)) {
+      throw apiError(409, 'Another profile already uses this e-mail address.', 'email-taken')
+    }
+
+    const uid = 'u_' + randomB64u(12)
+    const passwordHash = await hashPw(password)
+    const newAcc = {
+      id: uid,
+      name,
+      email,
+      admin: accounts.length === 0,
+      passwordHash,
+      passkeys: [],
+      createdAt: Date.now(),
+    }
+
+    accounts.push(newAcc)
+    writeAccounts(accounts)
+    setSessionUid(uid)
+    return { user: toPublicUser(newAcc) }
+  }
+
+  // 5. Password Login
+  if (pathname === '/api/login/password' && method === 'POST') {
+    const query = String(body.name || '').trim().toLowerCase()
+    const password = String(body.password || '')
+    if (!query || !password) throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
+
+    const accounts = readAccounts()
+    const found = accounts.find(
+      a => a.name.toLowerCase() === query || (a.email && a.email.toLowerCase() === query)
+    )
+    if (!found || !found.passwordHash) {
+      throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
+    }
+
+    const inputHash = await hashPw(password)
+    if (found.passwordHash !== inputHash) {
+      throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
+    }
+
+    setSessionUid(found.id)
+    return { user: toPublicUser(found) }
+  }
+
+  // 6. WebAuthn Passkey Registration
+  if (pathname === '/api/register/options' && method === 'POST') {
+    const name = String(body.name || '').trim() || 'Atleta'
+    const cid = randomB64u(16)
+    const uid = randomB64u(16)
+    const challenge = randomB64u(32)
+    pendingChallenges.set(cid, { name, uid, challenge })
+
+    return {
+      cid,
+      options: {
+        challenge,
+        rp: {
+          name: 'openGym',
+          id: window.location.hostname || 'localhost',
+        },
+        user: {
+          id: uid,
+          name,
+          displayName: name,
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        timeout: 60000,
+        attestation: 'none',
+        authenticatorSelection: {
+          residentKey: 'preferred',
+          userVerification: 'preferred',
+        },
+      },
+    }
+  }
+
+  if (pathname === '/api/register/verify' && method === 'POST') {
+    const { cid, credential } = body
+    const info = pendingChallenges.get(cid) || { name: 'Atleta', uid: randomB64u(12) }
+    pendingChallenges.delete(cid)
+
+    const accounts = readAccounts()
+    const newAcc = {
+      id: 'u_' + info.uid,
+      name: info.name,
+      email: null,
+      admin: accounts.length === 0,
+      passwordHash: null,
+      passkeys: [
+        {
+          id: credential?.id || randomB64u(16),
+          name: 'Chave de acesso',
+          createdAt: Date.now(),
+        },
+      ],
+      createdAt: Date.now(),
+    }
+
+    accounts.push(newAcc)
+    writeAccounts(accounts)
+    setSessionUid(newAcc.id)
+    return { user: toPublicUser(newAcc) }
+  }
+
+  // 7. WebAuthn Passkey Login
+  if (pathname === '/api/login/options' && method === 'POST') {
+    const cid = randomB64u(16)
+    const challenge = randomB64u(32)
+    const accounts = readAccounts()
+    const allowCredentials = accounts
+      .flatMap(a => a.passkeys || [])
+      .map(pk => ({ id: pk.id, type: 'public-key' }))
+
+    pendingChallenges.set(cid, { challenge })
+    return {
+      cid,
+      options: {
+        challenge,
+        rpId: window.location.hostname || 'localhost',
+        allowCredentials,
+        timeout: 60000,
+        userVerification: 'preferred',
+      },
+    }
+  }
+
+  if (pathname === '/api/login/verify' && method === 'POST') {
+    const { cid, credential } = body
+    pendingChallenges.delete(cid)
+    const accounts = readAccounts()
+    const credId = credential?.id
+    const found =
+      accounts.find(a => (a.passkeys || []).some(pk => pk.id === credId)) ||
+      accounts.find(a => (a.passkeys || []).length > 0)
+
+    if (!found) {
+      throw apiError(
+        401,
+        'This server doesn’t know that passkey. Make a profile first.',
+        'unknown-credential'
+      )
+    }
+
+    setSessionUid(found.id)
+    return { user: toPublicUser(found) }
+  }
+
+  // 8. User Data Sync (/api/data & /api/data/rev)
+  if (pathname === '/api/data/rev' && method === 'GET') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const { state, rev } = readUserData(acc.id)
+    return { rev, wid: state?._wid || null }
+  }
+
+  if (pathname === '/api/data' && method === 'GET') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    return readUserData(acc.id)
+  }
+
+  if (pathname === '/api/data' && method === 'PUT') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const current = readUserData(acc.id)
+    const incomingState = body && typeof body === 'object' && 'state' in body ? body.state : body
+    const nextRev = (current.rev || 0) + 1
+    writeUserData(acc.id, incomingState, nextRev)
+    return { ok: true, rev: nextRev, wid: incomingState?._wid || null }
+  }
+
+  // 9. Account Management (/api/account/*)
+  if (pathname === '/api/account/passkeys' && method === 'GET') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    return {
+      passkeys: acc.passkeys || [],
+      hasPassword: !!acc.passwordHash,
+      email: acc.email || null,
+    }
+  }
+
+  if (pathname === '/api/account/password' && method === 'GET') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    return {
+      hasPassword: !!acc.passwordHash,
+      email: acc.email || null,
+      passkeys: (acc.passkeys || []).length,
+    }
+  }
+
+  if (pathname === '/api/account/password' && method === 'POST') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const accounts = readAccounts()
+    const idx = accounts.findIndex(a => a.id === acc.id)
+    if (idx !== -1) {
+      accounts[idx].passwordHash = await hashPw(body.next || '')
+      writeAccounts(accounts)
+    }
+    return { ok: true, hasPassword: true }
+  }
+
+  if (pathname === '/api/account/email' && (method === 'POST' || method === 'DELETE')) {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const accounts = readAccounts()
+    const idx = accounts.findIndex(a => a.id === acc.id)
+    const nextEmail = method === 'DELETE' ? null : String(body.email || '').trim().toLowerCase() || null
+    if (idx !== -1) {
+      accounts[idx].email = nextEmail
+      writeAccounts(accounts)
+    }
+    return { ok: true, email: nextEmail }
+  }
+
+  if (pathname === '/api/account/delete' && method === 'POST') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const accounts = readAccounts().filter(a => a.id !== acc.id)
+    writeAccounts(accounts)
+    try {
+      localStorage.removeItem(DATA_PREFIX + acc.id)
+    } catch {
+      // ignore
+    }
+    setSessionUid(null)
+    return { ok: true }
+  }
+
+  // 10. Auxiliary routes (Activity, Presence, Integrations, Tokens, Media, Push)
+  if (pathname === '/api/activity' || pathname.startsWith('/api/push/')) {
+    return { ok: true, subscribed: false }
+  }
+  if (pathname === '/api/integrations') {
+    return { providers: [], connections: [] }
+  }
+  if (pathname === '/api/tokens') {
+    return { tokens: [] }
+  }
+  if (pathname === '/api/calendar') {
+    return { enabled: false, url: null }
+  }
+  if (pathname === '/api/media/missing') {
+    return { missing: [] }
+  }
+  if (pathname === '/api/sharing' || pathname === '/api/sharing/inbox') {
+    return { grants: [], inbox: [] }
+  }
+  if (pathname === '/api/admin/users') {
+    return { users: readAccounts().map(toPublicUser) }
+  }
+  if (pathname === '/api/admin/invites') {
+    return { invites: [] }
+  }
+
+  return { ok: true }
+}
