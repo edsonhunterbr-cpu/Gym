@@ -408,7 +408,48 @@ export async function handleServerlessApi(rawPath, init = {}) {
     return { ok: true }
   }
 
-  // 10. Auxiliary routes (Activity, Presence, Integrations, Tokens, Media, Push)
+  // 10. Watch Relay routes (Zepp OS / Smartwatch links)
+  if (pathname.startsWith('/api/watch/')) {
+    const acc = getCurrentAccount()
+    const linksKey = `opengym_watch_links_v1_${acc?.id || 'guest'}`
+    const readLinks = () => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(linksKey) || '[]')
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    }
+    const writeLinks = list => {
+      try {
+        localStorage.setItem(linksKey, JSON.stringify(list))
+      } catch {
+        // ignore
+      }
+    }
+
+    if (pathname === '/api/watch/links' && method === 'GET') {
+      return { links: readLinks() }
+    }
+    if (pathname === '/api/watch/pair' && method === 'POST') {
+      const code = Math.random().toString(36).slice(2, 8).toUpperCase()
+      return { code, exp: Date.now() + 10 * 60 * 1000 }
+    }
+    if (pathname === '/api/watch/unlink' && method === 'POST') {
+      const next = body.id ? readLinks().filter(l => l.id !== body.id) : []
+      writeLinks(next)
+      return { links: next }
+    }
+    if (pathname === '/api/watch/events' && method === 'GET') {
+      const links = readLinks()
+      return { paired: links.length, seen: 0, events: [] }
+    }
+    if (pathname === '/api/watch/snapshot' || pathname === '/api/watch/ack') {
+      return { ok: true }
+    }
+  }
+
+  // 11. Auxiliary routes (Activity, Presence, Integrations, Tokens, Media, Push)
   if (pathname === '/api/activity' || pathname.startsWith('/api/push/')) {
     return { ok: true, subscribed: false }
   }

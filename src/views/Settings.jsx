@@ -99,6 +99,8 @@ import ApiTokensPage from './ApiTokens.jsx'
 import MyTrainerPage from './MyTrainer.jsx'
 import { libraryOn } from '../lib/shared-api.js'
 import ZeppSettingsPage from './ZeppSettings.jsx'
+import SmartwatchBleCard from '../components/SmartwatchBleCard.jsx'
+import { useSmartwatchBle } from '../lib/smartwatch-ble.js'
 import ModulesPage from './Modules.jsx'
 import { isOn, presetOf } from '../lib/modules.js'
 import { presetCopy } from '../lib/modules-copy.js'
@@ -253,6 +255,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const [fdroid, setFdroid] = useState(false)   // the F-Droid build: F-Droid updates it, no Wear OS link
   // openGym Offline (lib/build-caps.js): no INTERNET, so nothing that needs a network is offered.
   const offline = useOfflineBuild()
+  const bleWatch = useSmartwatchBle()
   const [gymReminder, setGymReminder] = useState(true)   // false in a Play build without background location
   const [checking, setChecking] = useState(false)
   // Where auto-backup writes on this Android phone, for the Auto-backup row's own subtitle.
@@ -509,6 +512,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     data: () => '',
     integrations: () => '',
     about: () => 'v' + __APP_VERSION__,
+    watches: () => (bleWatch.isConnected ? `${bleWatch.connectedDeviceName}${bleWatch.currentBpm > 0 ? ` · ${bleWatch.currentBpm} BPM` : ''}` : ''),
     watch: () => '',
     wear: () => '',
     garmin: () => '',
@@ -585,8 +589,13 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   const pages = {
     modules: () => <ModulesPage />,
-    watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
-      title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
+    watches: () => <>
+      <SmartwatchBleCard />
+      <Section title={t('Other watch integrations')}>
+        {WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
+          title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}
+      </Section>
+    </>,
     watch: () => <WatchSettingsPage />,
     integrations: () => <IntegrationsPage android={android} ios={ios} />,
     'api-tokens': () => <ApiTokensPage />,

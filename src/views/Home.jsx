@@ -37,12 +37,15 @@ import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
+import { useSmartwatchBle } from '../lib/smartwatch-ble.js'
+import { openSmartwatchSheet } from '../components/SmartwatchBleCard.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const bleWatch = useSmartwatchBle()
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -138,7 +141,32 @@ export default function Home() {
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
       <div><h1>{user ? t('Hi {0}', user.name) : 'openGym'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-      <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
+      <div className="hdr-actions">
+        {isOn(S, 'watch') && (
+          bleWatch.isConnected ? (
+            <button
+              className="btn sm"
+              onClick={() => openSmartwatchSheet()}
+              aria-label={bleWatch.connectedDeviceName || t('Relógio conectado')}
+              title={bleWatch.connectedDeviceName || t('Relógio conectado')}
+              style={{ borderRadius: 999, padding: '6px 11px', gap: 5, background: 'var(--accent-soft, rgba(16,185,129,0.14))', color: 'var(--accent)', fontWeight: 700, width: 'auto' }}
+            >
+              <Icon name={bleWatch.currentBpm ? 'heart' : 'watch'} size={14} />
+              <span>{bleWatch.currentBpm ? `${bleWatch.currentBpm} BPM` : (bleWatch.connectedDeviceName?.split(' ')[0] || 'Watch')}</span>
+            </button>
+          ) : (
+            <button
+              className="iconbtn"
+              onClick={() => openSmartwatchSheet()}
+              aria-label={t('Conectar smartwatch')}
+              title={t('Conectar Redmi, Xiaomi ou Samsung')}
+            >
+              <Icon name="watch" />
+            </button>
+          )
+        )}
+        <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
+      </div>
     </div>
     <TrainerNotice />
 

@@ -191,11 +191,92 @@ export async function phoneSessionSupported () {
 
 // The last reading, for the workout screen's small live readout: { bpm, at } or null.
 let latest = null
+let externalSamples = []
 const liveListeners = new Set()
 const tellLive = () => { for (const fn of liveListeners) { try { fn(latest) } catch { /* a closed screen */ } } }
 /** The phone session's last reading (shown while it is under a minute old), or null. */
 export const liveHeartRate = (now = Date.now()) => (latest && now - latest.at < 60e3 ? latest : null)
 export function onLiveHeartRate (fn) { liveListeners.add(fn); return () => liveListeners.delete(fn) }
+
+/**
+ * Feeds a live heart-rate sample (from a Bluetooth smartwatch such as Redmi, Xiaomi or Samsung)
+ * into LiveHeartRate and backfills `set.hr` on newly completed sets of the running workout.
+ */
+export function reportExternalHeartRate (bpm, useStore) {
+  const clean = Math.round(Number(bpm))
+  if (!Number.isFinite(clean) || clean < 25 || clean > 250) return
+  const now = Date.now()
+  latest = { bpm: clean, at: now }
+  tellLive()
+
+  externalSamples.push([now, clean])
+  if (externalSamples.length > 3600) {
+    externalSamples.splice(0, externalSamples.length - 3600)
+  }
+
+  if (!useStore || typeof useStore.getState !== 'function') return
+  try {
+    const st = useStore.getState()
+    const A = st?.S?.active
+    if (!isLiveWorkout(A, { tourSandbox: st?.tourSandbox })) return
+    const from = Number(A.start) || 0
+    const patches = liveHrPatches(A, externalSamples, { from })
+    const patchMap = new Map()
+    for (const p of patches) {
+      if (p?.fields?.hr) {
+        patchMap.set(`${p.where.entryIdx}:${p.where.setIdx}`, p.fields.hr)
+      }
+    }
+
+    // Check whether any completed set still lacks an hr reading (via patchMap or recent fallback)
+    const fallbackTargets = []
+    ;(A.entries || []).forEach((entry, ei) => {
+      ;(entry?.sets || []).forEach((s, si) => {
+        if (!s || sanitizeHr(s.hr)) return
+        const key = `${ei}:${si}`
+        if (patchMap.has(key)) return
+        const done = isSideSet(s) ? (s.sides?.L?.done || s.sides?.R?.done) : s.done === true
+        if (!done) return
+        const tick = stampOf(s.at) || stampOf(s.sides?.L?.at) || stampOf(s.sides?.R?.at)
+        if (tick && now - tick <= 30000) {
+          fallbackTargets.push({ key, tick })
+        }
+      })
+    })
+
+    if (!patchMap.size && !fallbackTargets.length) return
+
+    st.update(s => {
+      const active = s.active
+      if (!active || !Array.isArray(active.entries)) return
+      for (const p of patches) {
+        if (!p?.fields?.hr) continue
+        const set = active.entries[p.where.entryIdx]?.sets?.[p.where.setIdx]
+        if (set && !sanitizeHr(set.hr)) set.hr = p.fields.hr
+      }
+      for (const ft of fallbackTargets) {
+        const [ei, si] = ft.key.split(':').map(Number)
+        const set = active.entries[ei]?.sets?.[si]
+        if (!set || sanitizeHr(set.hr)) continue
+        const near = externalSamples.filter(([ts]) => ts >= ft.tick - 60000 && ts <= ft.tick + 5000)
+        if (near.length > 0) {
+          const avg = Math.round(near.reduce((sum, [, val]) => sum + val, 0) / near.length)
+          const max = Math.max(...near.map(([, val]) => val))
+          set.hr = sanitizeHr({ avg, max }) || { avg: clean, max: clean }
+        } else {
+          set.hr = { avg: clean, max: clean }
+        }
+      }
+    })
+  } catch { /* ignore store update errors */ }
+}
+
+/** Clears the live external heart-rate stream when disconnecting a smartwatch. */
+export function clearExternalHeartRate () {
+  latest = null
+  externalSamples = []
+  tellLive()
+}
 
 const readRests = () => { try { const v = JSON.parse(localStorage.getItem(RESTS_KEY) || 'null'); return v && typeof v === 'object' ? v : null } catch { return null } }
 const writeRests = v => { try { localStorage.setItem(RESTS_KEY, JSON.stringify(v)) } catch { /* for this run */ } }
