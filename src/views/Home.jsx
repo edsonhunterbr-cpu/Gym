@@ -39,6 +39,7 @@ import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
 import { useSmartwatchBle } from '../lib/smartwatch-ble.js'
 import { openSmartwatchSheet } from '../components/SmartwatchBleCard.jsx'
+import WatchDailyCard from '../components/WatchDailyCard.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -247,6 +248,9 @@ export default function Home() {
       </div>}
       <SeasonDeco spot="home-hero" />
     </div>
+
+    {/* Calorias diárias, sono, passos, batimentos e histórico de 7 dias do smartwatch. */}
+    {(on('watch') || on('health')) && <WatchDailyCard S={S} />}
 
     {/* Monday: Your week; the 1st: Your month (lib/recap.js). Off in Settings → Look & Home. */}
     <RecapHomeCard S={S} />

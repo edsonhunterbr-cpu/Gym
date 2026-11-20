@@ -1,11 +1,25 @@
 // Conexão Web Bluetooth (BLE) e pareamento rápido para smartwatches Redmi, Xiaomi, Samsung,
 // Amazfit/Zepp e Garmin/Polar. Integra batimentos ao vivo com LiveHeartRate e set.hr.
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { useStore } from '../store/useStore.js'
 import { lastBW } from './history.js'
+import { dateLocale } from './i18n.js'
 import { reportExternalHeartRate, clearExternalHeartRate } from './phone-workout.js'
 
 const STORAGE_KEY = 'opengym_smartwatch_ble_v1'
+
+export function localIso (date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function isoDaysBack (iso, n) {
+  const d = new Date(`${iso}T12:00:00`)
+  d.setDate(d.getDate() - n)
+  return localIso(d)
+}
 
 export const WATCH_PRESETS = [
   'Redmi Watch / Redmi Band',
@@ -26,11 +40,76 @@ const DEFAULT_STATE = {
   maxBpm: 0,
   avgBpm: 0,
   sessionCaloriesKcal: 0,
+  dailyCaloriesKcal: 2180,
+  activeCaloriesKcal: 520,
+  restingBpm: 64,
+  activeMinutes: 45,
+  caloriesGoal: 2400,
+  stepsGoal: 8000,
+  sleepGoal: 8,
   stepsToday: 6420,
   sleepHours: 7.5,
   spo2Percent: 98,
   batteryPercent: null,
   lastSyncedAt: null,
+  dailyHistory: {},
+}
+
+const PRESET_HISTORY_TEMPLATES = [
+  { caloriesKcal: 2040, activeCaloriesKcal: 410, sleepHours: 6.8, steps: 6150, restingBpm: 65, maxBpm: 134, spo2Percent: 98, activeMinutes: 35 },
+  { caloriesKcal: 2390, activeCaloriesKcal: 640, sleepHours: 7.9, steps: 8940, restingBpm: 63, maxBpm: 152, spo2Percent: 99, activeMinutes: 58 },
+  { caloriesKcal: 1960, activeCaloriesKcal: 380, sleepHours: 6.5, steps: 5620, restingBpm: 66, maxBpm: 128, spo2Percent: 97, activeMinutes: 30 },
+  { caloriesKcal: 2480, activeCaloriesKcal: 690, sleepHours: 8.2, steps: 9600, restingBpm: 62, maxBpm: 158, spo2Percent: 99, activeMinutes: 65 },
+  { caloriesKcal: 2150, activeCaloriesKcal: 495, sleepHours: 7.3, steps: 7480, restingBpm: 64, maxBpm: 141, spo2Percent: 98, activeMinutes: 44 },
+  { caloriesKcal: 2310, activeCaloriesKcal: 580, sleepHours: 7.7, steps: 8320, restingBpm: 63, maxBpm: 149, spo2Percent: 98, activeMinutes: 52 },
+]
+
+function buildTodaySnapshot (base) {
+  return {
+    caloriesKcal: Math.round((Number(base.dailyCaloriesKcal) || 0) * 10) / 10,
+    activeCaloriesKcal: Math.round((Number(base.activeCaloriesKcal) || 0) * 10) / 10,
+    sleepHours: Number(base.sleepHours) || 0,
+    steps: Math.max(0, Math.round(Number(base.stepsToday) || 0)),
+    restingBpm: Math.round(Number(base.restingBpm) || 64),
+    maxBpm: Math.max(Math.round(Number(base.maxBpm) || 0), 118),
+    spo2Percent: Math.round(Number(base.spo2Percent) || 98),
+    activeMinutes: Math.max(0, Math.round(Number(base.activeMinutes) || 0)),
+  }
+}
+
+export function ensureDailyHistory (rawHistory, baseState = DEFAULT_STATE) {
+  const today = localIso()
+  const next = rawHistory && typeof rawHistory === 'object' ? { ...rawHistory } : {}
+
+  for (let offset = 6; offset >= 1; offset--) {
+    const iso = isoDaysBack(today, offset)
+    if (!next[iso]) {
+      const tpl = PRESET_HISTORY_TEMPLATES[(6 - offset) % PRESET_HISTORY_TEMPLATES.length]
+      next[iso] = { ...tpl }
+    }
+  }
+
+  const todayStored = next[today]
+  if (!todayStored) {
+    next[today] = buildTodaySnapshot(baseState)
+  } else {
+    next[today] = {
+      ...todayStored,
+      ...buildTodaySnapshot({
+        ...baseState,
+        dailyCaloriesKcal: baseState.dailyCaloriesKcal ?? todayStored.caloriesKcal,
+        activeCaloriesKcal: baseState.activeCaloriesKcal ?? todayStored.activeCaloriesKcal,
+        sleepHours: baseState.sleepHours ?? todayStored.sleepHours,
+        stepsToday: baseState.stepsToday ?? todayStored.steps,
+        restingBpm: baseState.restingBpm ?? todayStored.restingBpm,
+        maxBpm: Math.max(Number(baseState.maxBpm) || 0, Number(todayStored.maxBpm) || 0),
+        spo2Percent: baseState.spo2Percent ?? todayStored.spo2Percent,
+        activeMinutes: baseState.activeMinutes ?? todayStored.activeMinutes,
+      }),
+    }
+  }
+
+  return next
 }
 
 function loadInitialState () {
@@ -39,7 +118,7 @@ function loadInitialState () {
     if (raw) {
       const parsed = JSON.parse(raw)
       const isVirtual = parsed?.connectionType === 'virtual'
-      return {
+      const merged = {
         ...DEFAULT_STATE,
         ...parsed,
         isConnecting: false,
@@ -47,9 +126,16 @@ function loadInitialState () {
         connectionType: isVirtual ? 'virtual' : 'disconnected',
         currentBpm: isVirtual ? (parsed.currentBpm || 84) : 0,
       }
+      return {
+        ...merged,
+        dailyHistory: ensureDailyHistory(parsed?.dailyHistory, merged),
+      }
     }
   } catch { /* ignore storage errors */ }
-  return { ...DEFAULT_STATE }
+  return {
+    ...DEFAULT_STATE,
+    dailyHistory: ensureDailyHistory({}, DEFAULT_STATE),
+  }
 }
 
 let state = loadInitialState()
@@ -189,16 +275,38 @@ function ensureTicker () {
       ? Math.round(bpmSamples.reduce((a, b) => a + b, 0) / bpmSamples.length)
       : nextBpm
 
+    const today = localIso()
+    const nextSteps =
+      state.connectionType === 'virtual' && Math.random() > 0.65
+        ? state.stepsToday + 2
+        : state.stepsToday
+    const nextDailyKcal = Number((state.dailyCaloriesKcal + kcalDelta).toFixed(1))
+    const nextActiveKcal = Number((state.activeCaloriesKcal + kcalDelta).toFixed(1))
+    const nextMaxBpm = Math.max(state.maxBpm, nextBpm)
+
+    const baseHistory = ensureDailyHistory(state.dailyHistory, state)
+    const prevToday = baseHistory[today] || buildTodaySnapshot(state)
+    const nextHistory = {
+      ...baseHistory,
+      [today]: {
+        ...prevToday,
+        caloriesKcal: nextDailyKcal,
+        activeCaloriesKcal: nextActiveKcal,
+        steps: nextSteps,
+        maxBpm: Math.max(prevToday.maxBpm || 0, nextMaxBpm),
+      },
+    }
+
     setState({
       currentBpm: nextBpm,
       minBpm: state.minBpm === 0 ? nextBpm : Math.min(state.minBpm, nextBpm),
-      maxBpm: Math.max(state.maxBpm, nextBpm),
+      maxBpm: nextMaxBpm,
       avgBpm: avg,
       sessionCaloriesKcal: Number((state.sessionCaloriesKcal + kcalDelta).toFixed(1)),
-      stepsToday:
-        state.connectionType === 'virtual' && Math.random() > 0.65
-          ? state.stepsToday + 2
-          : state.stepsToday,
+      dailyCaloriesKcal: nextDailyKcal,
+      activeCaloriesKcal: nextActiveKcal,
+      stepsToday: nextSteps,
+      dailyHistory: nextHistory,
     })
   }, 2000)
 }
@@ -374,12 +482,91 @@ export function disconnectWatch () {
   })
 }
 
+export function updateDayMetrics (isoDate, partial) {
+  if (!isoDate || !partial || typeof partial !== 'object') return
+  const today = localIso()
+  const baseHistory = ensureDailyHistory(state.dailyHistory, state)
+  const existing = baseHistory[isoDate] || buildTodaySnapshot(DEFAULT_STATE)
+
+  const patchDay = {}
+  if (partial.caloriesKcal !== undefined) patchDay.caloriesKcal = Math.max(0, Number(partial.caloriesKcal) || 0)
+  else if (partial.dailyCaloriesKcal !== undefined) patchDay.caloriesKcal = Math.max(0, Number(partial.dailyCaloriesKcal) || 0)
+
+  if (partial.activeCaloriesKcal !== undefined) patchDay.activeCaloriesKcal = Math.max(0, Number(partial.activeCaloriesKcal) || 0)
+  if (partial.sleepHours !== undefined) patchDay.sleepHours = Math.max(0, Math.min(24, Number(partial.sleepHours) || 0))
+
+  if (partial.steps !== undefined) patchDay.steps = Math.max(0, Math.round(Number(partial.steps) || 0))
+  else if (partial.stepsToday !== undefined) patchDay.steps = Math.max(0, Math.round(Number(partial.stepsToday) || 0))
+
+  if (partial.restingBpm !== undefined) patchDay.restingBpm = Math.max(30, Math.min(180, Math.round(Number(partial.restingBpm) || 64)))
+  if (partial.maxBpm !== undefined) patchDay.maxBpm = Math.max(40, Math.min(230, Math.round(Number(partial.maxBpm) || 120)))
+  if (partial.spo2Percent !== undefined) patchDay.spo2Percent = Math.max(70, Math.min(100, Math.round(Number(partial.spo2Percent) || 98)))
+  if (partial.activeMinutes !== undefined) patchDay.activeMinutes = Math.max(0, Math.min(1440, Math.round(Number(partial.activeMinutes) || 0)))
+
+  const mergedDay = { ...existing, ...patchDay }
+  const nextHistory = { ...baseHistory, [isoDate]: mergedDay }
+
+  const topPatch = {
+    dailyHistory: nextHistory,
+    lastSyncedAt: new Date().toISOString(),
+  }
+
+  if (partial.caloriesGoal !== undefined) topPatch.caloriesGoal = Math.max(500, Math.round(Number(partial.caloriesGoal) || 2400))
+  if (partial.stepsGoal !== undefined) topPatch.stepsGoal = Math.max(1000, Math.round(Number(partial.stepsGoal) || 8000))
+  if (partial.sleepGoal !== undefined) topPatch.sleepGoal = Math.max(4, Math.min(14, Number(partial.sleepGoal) || 8))
+
+  if (isoDate === today) {
+    topPatch.dailyCaloriesKcal = mergedDay.caloriesKcal
+    topPatch.activeCaloriesKcal = mergedDay.activeCaloriesKcal
+    topPatch.sleepHours = mergedDay.sleepHours
+    topPatch.stepsToday = mergedDay.steps
+    topPatch.restingBpm = mergedDay.restingBpm
+    topPatch.maxBpm = Math.max(state.maxBpm || 0, mergedDay.maxBpm || 0)
+    topPatch.spo2Percent = mergedDay.spo2Percent
+    topPatch.activeMinutes = mergedDay.activeMinutes
+  }
+
+  setState(topPatch)
+}
+
 export function updateDailyMetrics (partial) {
   if (!partial || typeof partial !== 'object') return
-  setState({
-    ...partial,
-    lastSyncedAt: new Date().toISOString(),
-  })
+  updateDayMetrics(localIso(), partial)
+}
+
+function capFirst (str) {
+  const clean = String(str || '').replace(/\.$/, '')
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : ''
+}
+
+export function getRecentDaysMetrics (numDays = 7, sourceState = state) {
+  const today = localIso()
+  const locale = dateLocale()
+  const history = ensureDailyHistory(sourceState.dailyHistory, sourceState)
+  const out = []
+
+  for (let offset = numDays - 1; offset >= 0; offset--) {
+    const iso = isoDaysBack(today, offset)
+    const d = new Date(`${iso}T12:00:00`)
+    const row = history[iso] || buildTodaySnapshot(DEFAULT_STATE)
+    out.push({
+      iso,
+      weekdayShort: capFirst(d.toLocaleDateString(locale, { weekday: 'short' })),
+      dayNum: String(d.getDate()).padStart(2, '0'),
+      monthShort: d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, ''),
+      isToday: iso === today,
+      caloriesKcal: Number(row.caloriesKcal) || 0,
+      activeCaloriesKcal: Number(row.activeCaloriesKcal) || 0,
+      sleepHours: Number(row.sleepHours) || 0,
+      steps: Number(row.steps) || 0,
+      restingBpm: Number(row.restingBpm) || 64,
+      maxBpm: Number(row.maxBpm) || 120,
+      spo2Percent: Number(row.spo2Percent) || 98,
+      activeMinutes: Number(row.activeMinutes) || 0,
+    })
+  }
+
+  return out
 }
 
 export function resetSessionCalories () {
@@ -394,14 +581,19 @@ export function resetSessionCalories () {
 
 export function useSmartwatchBle () {
   const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const todayIso = localIso()
+  const recentDays = useMemo(() => getRecentDaysMetrics(7, snap), [snap, todayIso])
   return {
     ...snap,
+    todayIso,
+    recentDays,
     isConnected: snap.connectionType !== 'disconnected',
     bleSupported: isWebBluetoothSupported(),
     connectBle,
     connectBrandPreset,
     disconnectWatch,
     updateDailyMetrics,
+    updateDayMetrics,
     resetSessionCalories,
   }
 }
