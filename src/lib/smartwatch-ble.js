@@ -1,12 +1,18 @@
-// Conexão Web Bluetooth (BLE) e pareamento rápido para smartwatches Redmi, Xiaomi, Samsung,
-// Amazfit/Zepp e Garmin/Polar. Integra batimentos ao vivo com LiveHeartRate e set.hr.
+// Conexão Web Bluetooth (BLE) real e sincronização fiel com o visor para smartwatches
+// Redmi, Xiaomi, Samsung, Amazfit/Zepp e Garmin/Polar (zero valores simulados).
 import { useMemo, useSyncExternalStore } from 'react'
 import { useStore } from '../store/useStore.js'
 import { lastBW } from './history.js'
 import { dateLocale } from './i18n.js'
 import { reportExternalHeartRate, clearExternalHeartRate } from './phone-workout.js'
 
-const STORAGE_KEY = 'opengym_smartwatch_ble_v1'
+const STORAGE_KEY = 'opengym_smartwatch_ble_v2'
+const LEGACY_STORAGE_KEY = 'opengym_smartwatch_ble_v1'
+const MI_SERVICE_UUID = 0xfee0
+const MI_STEPS_CHAR_UUID = '00000007-0000-3512-2118-0009af100700'
+const PULSE_OX_SERVICE_UUID = 0x1822
+const PLX_SPOT_CHAR_UUID = 0x2a5e
+const PLX_CONT_CHAR_UUID = 0x2a5f
 
 export function localIso (date = new Date()) {
   const y = date.getFullYear()
@@ -31,7 +37,7 @@ export const WATCH_PRESETS = [
 
 const DEFAULT_STATE = {
   connectedDeviceName: null,
-  connectionType: 'disconnected', // 'ble' | 'virtual' | 'disconnected'
+  connectionType: 'disconnected', // 'ble' | 'manual' | 'disconnected'
   isConnecting: false,
   connectionError: null,
   statusNote: null,
@@ -40,40 +46,34 @@ const DEFAULT_STATE = {
   maxBpm: 0,
   avgBpm: 0,
   sessionCaloriesKcal: 0,
-  dailyCaloriesKcal: 2180,
-  activeCaloriesKcal: 520,
-  restingBpm: 64,
-  activeMinutes: 45,
+  dailyCaloriesKcal: 0,
+  activeCaloriesKcal: 0,
+  stepsToday: 0,
+  distanceKm: 0,
+  sleepHours: 0,
+  restingBpm: 0,
+  spo2Percent: 0,
+  activeMinutes: 0,
   caloriesGoal: 2400,
   stepsGoal: 8000,
   sleepGoal: 8,
-  stepsToday: 6420,
-  sleepHours: 7.5,
-  spo2Percent: 98,
   batteryPercent: null,
   lastSyncedAt: null,
+  bleHardwareCalories: false,
   dailyHistory: {},
 }
 
-const PRESET_HISTORY_TEMPLATES = [
-  { caloriesKcal: 2040, activeCaloriesKcal: 410, sleepHours: 6.8, steps: 6150, restingBpm: 65, maxBpm: 134, spo2Percent: 98, activeMinutes: 35 },
-  { caloriesKcal: 2390, activeCaloriesKcal: 640, sleepHours: 7.9, steps: 8940, restingBpm: 63, maxBpm: 152, spo2Percent: 99, activeMinutes: 58 },
-  { caloriesKcal: 1960, activeCaloriesKcal: 380, sleepHours: 6.5, steps: 5620, restingBpm: 66, maxBpm: 128, spo2Percent: 97, activeMinutes: 30 },
-  { caloriesKcal: 2480, activeCaloriesKcal: 690, sleepHours: 8.2, steps: 9600, restingBpm: 62, maxBpm: 158, spo2Percent: 99, activeMinutes: 65 },
-  { caloriesKcal: 2150, activeCaloriesKcal: 495, sleepHours: 7.3, steps: 7480, restingBpm: 64, maxBpm: 141, spo2Percent: 98, activeMinutes: 44 },
-  { caloriesKcal: 2310, activeCaloriesKcal: 580, sleepHours: 7.7, steps: 8320, restingBpm: 63, maxBpm: 149, spo2Percent: 98, activeMinutes: 52 },
-]
-
-function buildTodaySnapshot (base) {
+function buildEmptyDay () {
   return {
-    caloriesKcal: Math.round((Number(base.dailyCaloriesKcal) || 0) * 10) / 10,
-    activeCaloriesKcal: Math.round((Number(base.activeCaloriesKcal) || 0) * 10) / 10,
-    sleepHours: Number(base.sleepHours) || 0,
-    steps: Math.max(0, Math.round(Number(base.stepsToday) || 0)),
-    restingBpm: Math.round(Number(base.restingBpm) || 64),
-    maxBpm: Math.max(Math.round(Number(base.maxBpm) || 0), 118),
-    spo2Percent: Math.round(Number(base.spo2Percent) || 98),
-    activeMinutes: Math.max(0, Math.round(Number(base.activeMinutes) || 0)),
+    caloriesKcal: 0,
+    activeCaloriesKcal: 0,
+    sleepHours: 0,
+    steps: 0,
+    distanceKm: 0,
+    restingBpm: 0,
+    maxBpm: 0,
+    spo2Percent: 0,
+    activeMinutes: 0,
   }
 }
 
@@ -81,31 +81,29 @@ export function ensureDailyHistory (rawHistory, baseState = DEFAULT_STATE) {
   const today = localIso()
   const next = rawHistory && typeof rawHistory === 'object' ? { ...rawHistory } : {}
 
-  for (let offset = 6; offset >= 1; offset--) {
+  for (let offset = 6; offset >= 0; offset--) {
     const iso = isoDaysBack(today, offset)
     if (!next[iso]) {
-      const tpl = PRESET_HISTORY_TEMPLATES[(6 - offset) % PRESET_HISTORY_TEMPLATES.length]
-      next[iso] = { ...tpl }
+      next[iso] = buildEmptyDay()
     }
   }
 
-  const todayStored = next[today]
-  if (!todayStored) {
-    next[today] = buildTodaySnapshot(baseState)
-  } else {
+  const syncedToday =
+    baseState.lastSyncedAt && localIso(new Date(baseState.lastSyncedAt)) === today
+
+  if (syncedToday) {
+    const prevToday = next[today] || buildEmptyDay()
     next[today] = {
-      ...todayStored,
-      ...buildTodaySnapshot({
-        ...baseState,
-        dailyCaloriesKcal: baseState.dailyCaloriesKcal ?? todayStored.caloriesKcal,
-        activeCaloriesKcal: baseState.activeCaloriesKcal ?? todayStored.activeCaloriesKcal,
-        sleepHours: baseState.sleepHours ?? todayStored.sleepHours,
-        stepsToday: baseState.stepsToday ?? todayStored.steps,
-        restingBpm: baseState.restingBpm ?? todayStored.restingBpm,
-        maxBpm: Math.max(Number(baseState.maxBpm) || 0, Number(todayStored.maxBpm) || 0),
-        spo2Percent: baseState.spo2Percent ?? todayStored.spo2Percent,
-        activeMinutes: baseState.activeMinutes ?? todayStored.activeMinutes,
-      }),
+      ...prevToday,
+      caloriesKcal: Math.max(0, Number(baseState.dailyCaloriesKcal ?? prevToday.caloriesKcal) || 0),
+      activeCaloriesKcal: Math.max(0, Number(baseState.activeCaloriesKcal ?? prevToday.activeCaloriesKcal) || 0),
+      sleepHours: Math.max(0, Number(baseState.sleepHours ?? prevToday.sleepHours) || 0),
+      steps: Math.max(0, Math.round(Number(baseState.stepsToday ?? prevToday.steps) || 0)),
+      distanceKm: Math.max(0, Number(baseState.distanceKm ?? prevToday.distanceKm) || 0),
+      restingBpm: Math.max(0, Math.round(Number(baseState.restingBpm ?? prevToday.restingBpm) || 0)),
+      maxBpm: Math.max(0, Math.round(Number(baseState.maxBpm ?? prevToday.maxBpm) || 0)),
+      spo2Percent: Math.max(0, Math.round(Number(baseState.spo2Percent ?? prevToday.spo2Percent) || 0)),
+      activeMinutes: Math.max(0, Math.round(Number(baseState.activeMinutes ?? prevToday.activeMinutes) || 0)),
     }
   }
 
@@ -114,17 +112,38 @@ export function ensureDailyHistory (rawHistory, baseState = DEFAULT_STATE) {
 
 function loadInitialState () {
   try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      const isVirtual = parsed?.connectionType === 'virtual'
+      const isManual = parsed?.connectionType === 'manual'
+      const today = localIso()
+      const syncedToday =
+        parsed?.lastSyncedAt && localIso(new Date(parsed.lastSyncedAt)) === today
       const merged = {
         ...DEFAULT_STATE,
         ...parsed,
         isConnecting: false,
         connectionError: null,
-        connectionType: isVirtual ? 'virtual' : 'disconnected',
-        currentBpm: isVirtual ? (parsed.currentBpm || 84) : 0,
+        connectionType: isManual ? 'manual' : 'disconnected',
+        currentBpm: 0,
+        bleHardwareCalories: false,
+        ...(syncedToday
+          ? {}
+          : {
+              dailyCaloriesKcal: 0,
+              activeCaloriesKcal: 0,
+              stepsToday: 0,
+              distanceKm: 0,
+              sleepHours: 0,
+              restingBpm: 0,
+              spo2Percent: 0,
+              activeMinutes: 0,
+              sessionCaloriesKcal: 0,
+              minBpm: 0,
+              maxBpm: 0,
+              avgBpm: 0,
+            }),
       }
       return {
         ...merged,
@@ -132,6 +151,7 @@ function loadInitialState () {
       }
     }
   } catch { /* ignore storage errors */ }
+
   return {
     ...DEFAULT_STATE,
     dailyHistory: ensureDailyHistory({}, DEFAULT_STATE),
@@ -143,10 +163,16 @@ const listeners = new Set()
 const bpmSamples = []
 let bleDevice = null
 let tickerId = null
+let lastHrEnergyKcal = null
 
 function persistState (next) {
   try {
-    const { isConnecting: _ic, connectionError: _ce, ...persistable } = next
+    const {
+      isConnecting: _ic,
+      connectionError: _ce,
+      bleHardwareCalories: _bhc,
+      ...persistable
+    } = next
     localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable))
   } catch { /* ignore quota errors */ }
 }
@@ -181,14 +207,6 @@ function getUserWeightKg () {
   return 75
 }
 
-function hasActiveWorkout () {
-  try {
-    return !!useStore.getState()?.S?.active
-  } catch {
-    return false
-  }
-}
-
 export function isWebBluetoothSupported () {
   return (
     typeof navigator !== 'undefined' &&
@@ -198,13 +216,34 @@ export function isWebBluetoothSupported () {
 }
 
 /**
- * Interpreta o pacote Bluetooth SIG 0x2A37 (Heart Rate Measurement).
+ * Interpreta o pacote Bluetooth SIG 0x2A37 (Heart Rate Measurement),
+ * incluindo BPM (8 ou 16 bits) e Energy Expended (kJ -> kcal) quando presente.
  */
-export function parseHeartRateMeasurement (value) {
-  if (!value || typeof value.getUint8 !== 'function') return 0
+export function parseHeartRatePacket (value) {
+  if (!value || typeof value.getUint8 !== 'function' || value.byteLength < 2) {
+    return { bpm: 0, energyKcal: null }
+  }
   const flags = value.getUint8(0)
   const is16Bit = (flags & 0x01) !== 0
-  return is16Bit ? value.getUint16(1, true) : value.getUint8(1)
+  const energyPresent = (flags & 0x08) !== 0
+
+  let offset = 1
+  const bpm = is16Bit && value.byteLength >= 3
+    ? value.getUint16(offset, true)
+    : value.getUint8(offset)
+  offset += is16Bit ? 2 : 1
+
+  let energyKcal = null
+  if (energyPresent && value.byteLength >= offset + 2) {
+    const energyKj = value.getUint16(offset, true)
+    energyKcal = Math.round(energyKj * 0.239006)
+  }
+
+  return { bpm, energyKcal }
+}
+
+export function parseHeartRateMeasurement (value) {
+  return parseHeartRatePacket(value).bpm
 }
 
 export function calculateCaloriesPerSecond (bpm, weightKg = 75) {
@@ -218,7 +257,7 @@ export function calculateCaloriesPerSecond (bpm, weightKg = 75) {
 
 export function getHeartRateZone (bpm, maxHr = 190) {
   if (!bpm || bpm <= 0) {
-    return { zone: 1, label: 'Sem leitura', percentOfMax: 0, color: 'var(--label-3)' }
+    return { zone: 1, label: 'Aguardando leitura', percentOfMax: 0, color: 'var(--label-3)' }
   }
   const pct = Math.min(100, Math.round((bpm / maxHr) * 100))
   if (pct < 60) return { zone: 1, label: 'Z1 · Aquecimento', percentOfMax: pct, color: 'var(--teal)' }
@@ -228,85 +267,148 @@ export function getHeartRateZone (bpm, maxHr = 190) {
   return { zone: 5, label: 'Z5 · Esforço máximo', percentOfMax: pct, color: 'var(--red)' }
 }
 
-function registerBpmReading (bpm) {
-  const clean = Math.round(Number(bpm))
-  if (!Number.isFinite(clean) || clean < 35 || clean > 235) return
-  bpmSamples.push(clean)
-  if (bpmSamples.length > 300) bpmSamples.shift()
-  const avg = Math.round(bpmSamples.reduce((acc, v) => acc + v, 0) / bpmSamples.length)
+function registerHeartRatePacket ({ bpm, energyKcal }) {
+  const cleanBpm = Math.round(Number(bpm))
+  const validBpm = Number.isFinite(cleanBpm) && cleanBpm >= 35 && cleanBpm <= 235
+  const today = localIso()
+  const baseHistory = ensureDailyHistory(state.dailyHistory, state)
+  const prevToday = baseHistory[today] || buildEmptyDay()
 
-  setState({
-    currentBpm: clean,
-    minBpm: state.minBpm === 0 ? clean : Math.min(state.minBpm, clean),
-    maxBpm: Math.max(state.maxBpm, clean),
-    avgBpm: avg,
+  const nextPatch = {
     lastSyncedAt: new Date().toISOString(),
-  })
+  }
 
-  reportExternalHeartRate(clean, useStore)
+  let updatedToday = { ...prevToday }
+
+  if (validBpm) {
+    bpmSamples.push(cleanBpm)
+    if (bpmSamples.length > 300) bpmSamples.shift()
+    const avg = Math.round(bpmSamples.reduce((acc, v) => acc + v, 0) / bpmSamples.length)
+    const nextMax = Math.max(state.maxBpm || 0, cleanBpm)
+
+    nextPatch.currentBpm = cleanBpm
+    nextPatch.minBpm = state.minBpm === 0 ? cleanBpm : Math.min(state.minBpm, cleanBpm)
+    nextPatch.maxBpm = nextMax
+    nextPatch.avgBpm = avg
+    updatedToday.maxBpm = Math.max(prevToday.maxBpm || 0, nextMax)
+    reportExternalHeartRate(cleanBpm, useStore)
+  }
+
+  if (energyKcal != null && Number.isFinite(energyKcal) && energyKcal >= 0) {
+    const delta =
+      lastHrEnergyKcal != null && energyKcal >= lastHrEnergyKcal
+        ? energyKcal - lastHrEnergyKcal
+        : energyKcal
+    lastHrEnergyKcal = energyKcal
+    nextPatch.sessionCaloriesKcal = energyKcal
+    nextPatch.bleHardwareCalories = true
+    nextPatch.activeCaloriesKcal = Math.round((state.activeCaloriesKcal || 0) + delta)
+    nextPatch.dailyCaloriesKcal = Math.round((state.dailyCaloriesKcal || 0) + delta)
+    updatedToday.activeCaloriesKcal = nextPatch.activeCaloriesKcal
+    updatedToday.caloriesKcal = nextPatch.dailyCaloriesKcal
+  }
+
+  nextPatch.dailyHistory = {
+    ...baseHistory,
+    [today]: updatedToday,
+  }
+
+  setState(nextPatch)
+}
+
+function parseSfloatSpO2 (raw) {
+  if (!Number.isFinite(raw)) return null
+  const mantissa = raw & 0x0fff
+  const signedMantissa = mantissa >= 0x0800 ? mantissa - 0x1000 : mantissa
+  let exp = (raw >> 12) & 0x0f
+  if (exp >= 0x08) exp -= 0x10
+  const val = Math.round(signedMantissa * Math.pow(10, exp))
+  return val >= 70 && val <= 100 ? val : null
+}
+
+function applyMiActivityData (val) {
+  if (!val || typeof val.getUint32 !== 'function' || val.byteLength < 5) return false
+  const steps = val.getUint32(1, true)
+  if (steps > 200000) return false
+
+  const distMeters = val.byteLength >= 9 ? val.getUint32(5, true) : null
+  const distanceKm =
+    distMeters != null && distMeters <= 250000
+      ? Number((distMeters / 1000).toFixed(2))
+      : undefined
+  const kcalRaw = val.byteLength >= 13 ? val.getUint32(9, true) : null
+  const hasKcal = kcalRaw != null && kcalRaw <= 15000
+
+  const today = localIso()
+  const baseHistory = ensureDailyHistory(state.dailyHistory, state)
+  const prevToday = baseHistory[today] || buildEmptyDay()
+
+  const nextPatch = {
+    stepsToday: steps,
+    lastSyncedAt: new Date().toISOString(),
+  }
+  const nextToday = {
+    ...prevToday,
+    steps,
+  }
+
+  if (distanceKm !== undefined) {
+    nextPatch.distanceKm = distanceKm
+    nextToday.distanceKm = distanceKm
+  }
+
+  if (hasKcal) {
+    nextPatch.dailyCaloriesKcal = kcalRaw
+    nextPatch.activeCaloriesKcal = kcalRaw
+    nextPatch.bleHardwareCalories = true
+    nextToday.caloriesKcal = kcalRaw
+    nextToday.activeCaloriesKcal = kcalRaw
+  }
+
+  nextPatch.dailyHistory = {
+    ...baseHistory,
+    [today]: nextToday,
+  }
+
+  setState(nextPatch)
+  return true
 }
 
 function ensureTicker () {
   if (tickerId) return
   tickerId = setInterval(() => {
-    if (state.connectionType === 'disconnected') {
-      stopTicker()
+    if (
+      state.connectionType !== 'ble' ||
+      !(state.currentBpm > 0) ||
+      state.bleHardwareCalories
+    ) {
+      if (state.connectionType !== 'ble') stopTicker()
       return
     }
+
     const weightKg = getUserWeightKg()
-    let nextBpm = state.currentBpm
-
-    if (state.connectionType === 'virtual') {
-      const training = hasActiveWorkout()
-      const minFloor = training ? 105 : 68
-      const maxCeil = training ? 158 : 96
-      const seed = state.currentBpm || (training ? 122 : 78)
-      const delta = Math.floor(Math.random() * 5) - 2
-      nextBpm = Math.max(minFloor, Math.min(maxCeil, seed + delta))
-      bpmSamples.push(nextBpm)
-      if (bpmSamples.length > 200) bpmSamples.shift()
-      reportExternalHeartRate(nextBpm, useStore)
-    }
-
-    if (nextBpm <= 0) return
-
-    const kcalDelta = calculateCaloriesPerSecond(nextBpm, weightKg) * 2
-    const avg = bpmSamples.length
-      ? Math.round(bpmSamples.reduce((a, b) => a + b, 0) / bpmSamples.length)
-      : nextBpm
-
+    const kcalDelta = calculateCaloriesPerSecond(state.currentBpm, weightKg) * 2
     const today = localIso()
-    const nextSteps =
-      state.connectionType === 'virtual' && Math.random() > 0.65
-        ? state.stepsToday + 2
-        : state.stepsToday
-    const nextDailyKcal = Number((state.dailyCaloriesKcal + kcalDelta).toFixed(1))
-    const nextActiveKcal = Number((state.activeCaloriesKcal + kcalDelta).toFixed(1))
-    const nextMaxBpm = Math.max(state.maxBpm, nextBpm)
+    const nextSessionKcal = Number(((state.sessionCaloriesKcal || 0) + kcalDelta).toFixed(1))
+    const nextDailyKcal = Number(((state.dailyCaloriesKcal || 0) + kcalDelta).toFixed(1))
+    const nextActiveKcal = Number(((state.activeCaloriesKcal || 0) + kcalDelta).toFixed(1))
 
     const baseHistory = ensureDailyHistory(state.dailyHistory, state)
-    const prevToday = baseHistory[today] || buildTodaySnapshot(state)
-    const nextHistory = {
-      ...baseHistory,
-      [today]: {
-        ...prevToday,
-        caloriesKcal: nextDailyKcal,
-        activeCaloriesKcal: nextActiveKcal,
-        steps: nextSteps,
-        maxBpm: Math.max(prevToday.maxBpm || 0, nextMaxBpm),
-      },
-    }
+    const prevToday = baseHistory[today] || buildEmptyDay()
 
     setState({
-      currentBpm: nextBpm,
-      minBpm: state.minBpm === 0 ? nextBpm : Math.min(state.minBpm, nextBpm),
-      maxBpm: nextMaxBpm,
-      avgBpm: avg,
-      sessionCaloriesKcal: Number((state.sessionCaloriesKcal + kcalDelta).toFixed(1)),
+      sessionCaloriesKcal: nextSessionKcal,
       dailyCaloriesKcal: nextDailyKcal,
       activeCaloriesKcal: nextActiveKcal,
-      stepsToday: nextSteps,
-      dailyHistory: nextHistory,
+      dailyHistory: {
+        ...baseHistory,
+        [today]: {
+          ...prevToday,
+          caloriesKcal: nextDailyKcal,
+          activeCaloriesKcal: nextActiveKcal,
+          maxBpm: Math.max(prevToday.maxBpm || 0, state.maxBpm || 0),
+        },
+      },
     })
   }, 2000)
 }
@@ -318,58 +420,54 @@ function stopTicker () {
   }
 }
 
-if (state.connectionType === 'virtual') {
-  ensureTicker()
-}
-
 /**
  * Conecta a um smartwatch Redmi, Xiaomi, Samsung ou sensor cardíaco via Web Bluetooth.
- * @param {boolean} acceptAll true lista todos aparelhos BLE próximos (Redmi/Xiaomi/Samsung); false filtra serviço 0x180D.
+ * @param {boolean} acceptAll true lista todos aparelhos BLE próximos; false filtra serviço 0x180D.
+ * @param {string|null} preferredBrand nome de fallback caso o dispositivo não anuncie nome.
  */
-export async function connectBle (acceptAll = false) {
+export async function connectBle (acceptAll = true, preferredBrand = null) {
   setState({ connectionError: null, statusNote: null })
 
   if (!isWebBluetoothSupported()) {
     setState({
       connectionError:
-        'Bluetooth direto pelo navegador não é suportado aqui (ex.: Safari no iPhone). Use o Chrome no Android/PC ou escolha seu relógio no pareamento rápido abaixo.',
+        'Bluetooth direto pelo navegador não é suportado aqui (ex.: Safari no iPhone). Use o Chrome no Android/PC ou preencha os dados iguais ao visor do seu relógio abaixo.',
     })
     return false
   }
 
   setState({ isConnecting: true })
   try {
+    const optionalServices = [
+      'heart_rate',
+      'battery_service',
+      'device_information',
+      0x180d,
+      0x180f,
+      0x180a,
+      0x181d,
+      0x181b,
+      PULSE_OX_SERVICE_UUID,
+      MI_SERVICE_UUID,
+      0xfee1,
+    ]
+
     const requestOptions = acceptAll
-      ? {
-          acceptAllDevices: true,
-          optionalServices: [
-            'heart_rate',
-            'battery_service',
-            'device_information',
-            0x180d,
-            0x180f,
-            0x180a,
-            0x181d,
-            0x181b,
-            0xfee0,
-            0xfee1,
-          ],
-        }
-      : {
-          filters: [{ services: ['heart_rate'] }],
-          optionalServices: ['battery_service', 'device_information', 0x180f, 0x180a],
-        }
+      ? { acceptAllDevices: true, optionalServices }
+      : { filters: [{ services: ['heart_rate'] }], optionalServices }
 
     const device = await navigator.bluetooth.requestDevice(requestOptions)
     bleDevice = device
-    const deviceName = device.name || 'Smartwatch Bluetooth'
+    const deviceName = device.name || preferredBrand || 'Smartwatch Bluetooth'
 
     device.addEventListener('gattserverdisconnected', () => {
       stopTicker()
+      lastHrEnergyKcal = null
       clearExternalHeartRate()
       setState({
         connectionType: 'disconnected',
         currentBpm: 0,
+        bleHardwareCalories: false,
         statusNote: 'Relógio desconectado via Bluetooth.',
       })
     })
@@ -384,48 +482,91 @@ export async function connectBle (acceptAll = false) {
       batteryLevel = batteryVal.getUint8(0)
     } catch { /* bateria opcional */ }
 
+    let miSynced = false
+    try {
+      const miService = await server.getPrimaryService(MI_SERVICE_UUID)
+      const miChar = await miService.getCharacteristic(MI_STEPS_CHAR_UUID)
+      try {
+        const initVal = await miChar.readValue()
+        if (applyMiActivityData(initVal)) miSynced = true
+      } catch { /* leitura inicial opcional */ }
+      try {
+        await miChar.startNotifications()
+        miChar.addEventListener('characteristicvaluechanged', event => {
+          applyMiActivityData(event.target.value)
+        })
+      } catch { /* notificações 0xFEE0 opcionais */ }
+    } catch { /* serviço 0xFEE0 não exposto por este modelo */ }
+
+    try {
+      const poxService = await server.getPrimaryService(PULSE_OX_SERVICE_UUID)
+      const charUuid = await poxService.getCharacteristic(PLX_SPOT_CHAR_UUID).catch(() =>
+        poxService.getCharacteristic(PLX_CONT_CHAR_UUID)
+      )
+      if (charUuid) {
+        try {
+          const val = await charUuid.readValue()
+          if (val.byteLength >= 3) {
+            const spo2 = parseSfloatSpO2(val.getUint16(1, true))
+            if (spo2) updateDayMetrics(localIso(), { spo2Percent: spo2 })
+          }
+        } catch { /* leitura única opcional */ }
+        try {
+          await charUuid.startNotifications()
+          charUuid.addEventListener('characteristicvaluechanged', event => {
+            const v = event.target.value
+            if (v && v.byteLength >= 3) {
+              const spo2 = parseSfloatSpO2(v.getUint16(1, true))
+              if (spo2) updateDayMetrics(localIso(), { spo2Percent: spo2 })
+            }
+          })
+        } catch { /* notificação SpO2 opcional */ }
+      }
+    } catch { /* SpO2 opcional */ }
+
+    let hrSubscribed = false
     try {
       const hrService = await server.getPrimaryService('heart_rate')
       const hrChar = await hrService.getCharacteristic('heart_rate_measurement')
       await hrChar.startNotifications()
 
       hrChar.addEventListener('characteristicvaluechanged', event => {
-        const bpm = parseHeartRateMeasurement(event.target.value)
-        registerBpmReading(bpm)
+        registerHeartRatePacket(parseHeartRatePacket(event.target.value))
       })
+      hrSubscribed = true
+    } catch { /* sem transmissão 0x180D no momento */ }
 
-      bpmSamples.length = 0
+    bpmSamples.length = 0
+    lastHrEnergyKcal = null
+
+    if (hrSubscribed) {
       setState({
         connectedDeviceName: deviceName,
         connectionType: 'ble',
         isConnecting: false,
         batteryPercent: batteryLevel,
-        statusNote: 'Recebendo batimentos ao vivo via Bluetooth.',
+        currentBpm: 0,
+        statusNote: miSynced
+          ? 'Sincronizado via Bluetooth (batimentos, passos e calorias do relógio).'
+          : 'Conectado via Bluetooth. Aguardando próximo pulso do sensor de batimentos.',
         lastSyncedAt: new Date().toISOString(),
       })
-      ensureTicker()
-      return true
-    } catch {
-      // Pareou com sucesso via GATT (ex: 0xFEE0 Xiaomi/Redmi ou Galaxy sem transmissão HR ligada)
-      bpmSamples.length = 0
-      bpmSamples.push(110)
-      setState({
-        connectedDeviceName: deviceName,
-        connectionType: 'virtual',
-        isConnecting: false,
-        currentBpm: 110,
-        minBpm: state.minBpm || 72,
-        maxBpm: Math.max(state.maxBpm, 110),
-        avgBpm: 110,
-        batteryPercent: batteryLevel ?? 86,
-        statusNote:
-          'Pareado via Bluetooth. Para leitura óptica direta, ative "Compartilhar/Transmitir FC" nas configurações do relógio.',
-        lastSyncedAt: new Date().toISOString(),
-      })
-      reportExternalHeartRate(110, useStore)
       ensureTicker()
       return true
     }
+
+    setState({
+      connectedDeviceName: deviceName,
+      connectionType: 'ble',
+      isConnecting: false,
+      currentBpm: 0,
+      batteryPercent: batteryLevel,
+      statusNote: miSynced
+        ? 'Passos e calorias sincronizados via Bluetooth. Ative "Transmitir FC" no relógio para BPM ao vivo.'
+        : 'Conectado via Bluetooth. Para BPM ao vivo, ative "Transmitir FC" no relógio ou sincronize os números do visor abaixo.',
+      lastSyncedAt: new Date().toISOString(),
+    })
+    return true
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     const cancelled = msg.toLowerCase().includes('cancel') || err?.name === 'NotFoundError'
@@ -441,30 +582,27 @@ export async function connectBle (acceptAll = false) {
 
 export function connectBrandPreset (brandName) {
   const name = String(brandName || '').trim() || WATCH_PRESETS[0]
-  const startBpm = hasActiveWorkout() ? 118 : 78
+  stopTicker()
   bpmSamples.length = 0
-  bpmSamples.push(startBpm)
+  lastHrEnergyKcal = null
+  clearExternalHeartRate()
 
   setState({
     connectedDeviceName: name,
-    connectionType: 'virtual',
+    connectionType: 'manual',
     isConnecting: false,
     connectionError: null,
-    statusNote: 'Sincronização rápida ativa.',
-    currentBpm: startBpm,
-    minBpm: state.minBpm || 68,
-    maxBpm: Math.max(state.maxBpm, startBpm),
-    avgBpm: startBpm,
-    batteryPercent: state.batteryPercent ?? 88,
+    statusNote:
+      'Modelo selecionado. Toque em "Buscar via Bluetooth" para leitura direta ou insira os valores do visor abaixo.',
+    currentBpm: 0,
+    bleHardwareCalories: false,
     lastSyncedAt: new Date().toISOString(),
   })
-
-  reportExternalHeartRate(startBpm, useStore)
-  ensureTicker()
 }
 
 export function disconnectWatch () {
   stopTicker()
+  lastHrEnergyKcal = null
   clearExternalHeartRate()
   try {
     if (bleDevice?.gatt?.connected) {
@@ -479,6 +617,7 @@ export function disconnectWatch () {
     connectionError: null,
     statusNote: null,
     currentBpm: 0,
+    bleHardwareCalories: false,
   })
 }
 
@@ -486,22 +625,44 @@ export function updateDayMetrics (isoDate, partial) {
   if (!isoDate || !partial || typeof partial !== 'object') return
   const today = localIso()
   const baseHistory = ensureDailyHistory(state.dailyHistory, state)
-  const existing = baseHistory[isoDate] || buildTodaySnapshot(DEFAULT_STATE)
+  const existing = baseHistory[isoDate] || buildEmptyDay()
 
   const patchDay = {}
-  if (partial.caloriesKcal !== undefined) patchDay.caloriesKcal = Math.max(0, Number(partial.caloriesKcal) || 0)
-  else if (partial.dailyCaloriesKcal !== undefined) patchDay.caloriesKcal = Math.max(0, Number(partial.dailyCaloriesKcal) || 0)
+  if (partial.caloriesKcal !== undefined) {
+    patchDay.caloriesKcal = Math.max(0, Number(partial.caloriesKcal) || 0)
+  } else if (partial.dailyCaloriesKcal !== undefined) {
+    patchDay.caloriesKcal = Math.max(0, Number(partial.dailyCaloriesKcal) || 0)
+  }
 
-  if (partial.activeCaloriesKcal !== undefined) patchDay.activeCaloriesKcal = Math.max(0, Number(partial.activeCaloriesKcal) || 0)
-  if (partial.sleepHours !== undefined) patchDay.sleepHours = Math.max(0, Math.min(24, Number(partial.sleepHours) || 0))
-
-  if (partial.steps !== undefined) patchDay.steps = Math.max(0, Math.round(Number(partial.steps) || 0))
-  else if (partial.stepsToday !== undefined) patchDay.steps = Math.max(0, Math.round(Number(partial.stepsToday) || 0))
-
-  if (partial.restingBpm !== undefined) patchDay.restingBpm = Math.max(30, Math.min(180, Math.round(Number(partial.restingBpm) || 64)))
-  if (partial.maxBpm !== undefined) patchDay.maxBpm = Math.max(40, Math.min(230, Math.round(Number(partial.maxBpm) || 120)))
-  if (partial.spo2Percent !== undefined) patchDay.spo2Percent = Math.max(70, Math.min(100, Math.round(Number(partial.spo2Percent) || 98)))
-  if (partial.activeMinutes !== undefined) patchDay.activeMinutes = Math.max(0, Math.min(1440, Math.round(Number(partial.activeMinutes) || 0)))
+  if (partial.activeCaloriesKcal !== undefined) {
+    patchDay.activeCaloriesKcal = Math.max(0, Number(partial.activeCaloriesKcal) || 0)
+  }
+  if (partial.sleepHours !== undefined) {
+    patchDay.sleepHours = Math.max(0, Math.min(24, Number(partial.sleepHours) || 0))
+  }
+  if (partial.steps !== undefined) {
+    patchDay.steps = Math.max(0, Math.round(Number(partial.steps) || 0))
+  } else if (partial.stepsToday !== undefined) {
+    patchDay.steps = Math.max(0, Math.round(Number(partial.stepsToday) || 0))
+  }
+  if (partial.distanceKm !== undefined) {
+    patchDay.distanceKm = Math.max(0, Number(partial.distanceKm) || 0)
+  }
+  if (partial.restingBpm !== undefined) {
+    const clean = Math.round(Number(partial.restingBpm) || 0)
+    patchDay.restingBpm = clean > 0 ? Math.max(30, Math.min(220, clean)) : 0
+  }
+  if (partial.maxBpm !== undefined) {
+    const clean = Math.round(Number(partial.maxBpm) || 0)
+    patchDay.maxBpm = clean > 0 ? Math.max(40, Math.min(230, clean)) : 0
+  }
+  if (partial.spo2Percent !== undefined) {
+    const clean = Math.round(Number(partial.spo2Percent) || 0)
+    patchDay.spo2Percent = clean > 0 ? Math.max(70, Math.min(100, clean)) : 0
+  }
+  if (partial.activeMinutes !== undefined) {
+    patchDay.activeMinutes = Math.max(0, Math.min(1440, Math.round(Number(partial.activeMinutes) || 0)))
+  }
 
   const mergedDay = { ...existing, ...patchDay }
   const nextHistory = { ...baseHistory, [isoDate]: mergedDay }
@@ -511,19 +672,33 @@ export function updateDayMetrics (isoDate, partial) {
     lastSyncedAt: new Date().toISOString(),
   }
 
-  if (partial.caloriesGoal !== undefined) topPatch.caloriesGoal = Math.max(500, Math.round(Number(partial.caloriesGoal) || 2400))
-  if (partial.stepsGoal !== undefined) topPatch.stepsGoal = Math.max(1000, Math.round(Number(partial.stepsGoal) || 8000))
-  if (partial.sleepGoal !== undefined) topPatch.sleepGoal = Math.max(4, Math.min(14, Number(partial.sleepGoal) || 8))
+  if (partial.caloriesGoal !== undefined) {
+    topPatch.caloriesGoal = Math.max(500, Math.round(Number(partial.caloriesGoal) || 2400))
+  }
+  if (partial.stepsGoal !== undefined) {
+    topPatch.stepsGoal = Math.max(1000, Math.round(Number(partial.stepsGoal) || 8000))
+  }
+  if (partial.sleepGoal !== undefined) {
+    topPatch.sleepGoal = Math.max(4, Math.min(14, Number(partial.sleepGoal) || 8))
+  }
 
   if (isoDate === today) {
     topPatch.dailyCaloriesKcal = mergedDay.caloriesKcal
     topPatch.activeCaloriesKcal = mergedDay.activeCaloriesKcal
     topPatch.sleepHours = mergedDay.sleepHours
     topPatch.stepsToday = mergedDay.steps
+    topPatch.distanceKm = mergedDay.distanceKm
     topPatch.restingBpm = mergedDay.restingBpm
-    topPatch.maxBpm = Math.max(state.maxBpm || 0, mergedDay.maxBpm || 0)
+    topPatch.maxBpm = mergedDay.maxBpm
     topPatch.spo2Percent = mergedDay.spo2Percent
     topPatch.activeMinutes = mergedDay.activeMinutes
+    if (partial.currentBpm !== undefined) {
+      const cleanCurr = Math.round(Number(partial.currentBpm) || 0)
+      topPatch.currentBpm = cleanCurr > 0 ? Math.max(30, Math.min(235, cleanCurr)) : 0
+      if (topPatch.currentBpm > 0) {
+        reportExternalHeartRate(topPatch.currentBpm, useStore)
+      }
+    }
   }
 
   setState(topPatch)
@@ -532,6 +707,32 @@ export function updateDayMetrics (isoDate, partial) {
 export function updateDailyMetrics (partial) {
   if (!partial || typeof partial !== 'object') return
   updateDayMetrics(localIso(), partial)
+}
+
+export function resetAllWatchData () {
+  stopTicker()
+  bpmSamples.length = 0
+  lastHrEnergyKcal = null
+  clearExternalHeartRate()
+  try {
+    if (bleDevice?.gatt?.connected) {
+      bleDevice.gatt.disconnect()
+    }
+  } catch { /* ignore */ }
+  bleDevice = null
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+    localStorage.removeItem(STORAGE_KEY)
+  } catch { /* ignore */ }
+
+  state = {
+    ...DEFAULT_STATE,
+    dailyHistory: ensureDailyHistory({}, DEFAULT_STATE),
+  }
+  persistState(state)
+  for (const fn of listeners) {
+    try { fn() } catch { /* ignore */ }
+  }
 }
 
 function capFirst (str) {
@@ -548,7 +749,10 @@ export function getRecentDaysMetrics (numDays = 7, sourceState = state) {
   for (let offset = numDays - 1; offset >= 0; offset--) {
     const iso = isoDaysBack(today, offset)
     const d = new Date(`${iso}T12:00:00`)
-    const row = history[iso] || buildTodaySnapshot(DEFAULT_STATE)
+    const row = history[iso] || buildEmptyDay()
+    const steps = Number(row.steps) || 0
+    const rawDist = Number(row.distanceKm) || 0
+    const distanceKm = rawDist > 0 ? rawDist : steps > 0 ? Number(((steps * 0.74) / 1000).toFixed(1)) : 0
     out.push({
       iso,
       weekdayShort: capFirst(d.toLocaleDateString(locale, { weekday: 'short' })),
@@ -558,10 +762,11 @@ export function getRecentDaysMetrics (numDays = 7, sourceState = state) {
       caloriesKcal: Number(row.caloriesKcal) || 0,
       activeCaloriesKcal: Number(row.activeCaloriesKcal) || 0,
       sleepHours: Number(row.sleepHours) || 0,
-      steps: Number(row.steps) || 0,
-      restingBpm: Number(row.restingBpm) || 64,
-      maxBpm: Number(row.maxBpm) || 120,
-      spo2Percent: Number(row.spo2Percent) || 98,
+      steps,
+      distanceKm,
+      restingBpm: Number(row.restingBpm) || 0,
+      maxBpm: Number(row.maxBpm) || 0,
+      spo2Percent: Number(row.spo2Percent) || 0,
       activeMinutes: Number(row.activeMinutes) || 0,
     })
   }
@@ -571,6 +776,7 @@ export function getRecentDaysMetrics (numDays = 7, sourceState = state) {
 
 export function resetSessionCalories () {
   bpmSamples.length = 0
+  lastHrEnergyKcal = null
   setState({
     sessionCaloriesKcal: 0,
     minBpm: state.currentBpm || 0,
@@ -595,5 +801,6 @@ export function useSmartwatchBle () {
     updateDailyMetrics,
     updateDayMetrics,
     resetSessionCalories,
+    resetAllWatchData,
   }
 }

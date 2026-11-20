@@ -8,27 +8,75 @@ import {
   useSmartwatchBle,
 } from '../lib/smartwatch-ble.js'
 
-export default function SmartwatchBleCard ({ compact = false, onClose }) {
+function splitSleep (hours) {
+  const clean = Math.max(0, Number(hours) || 0)
+  const totalMin = Math.round(clean * 60)
+  return {
+    h: Math.floor(totalMin / 60),
+    m: totalMin % 60,
+  }
+}
+
+function formatSleep (hours) {
+  const clean = Math.max(0, Number(hours) || 0)
+  if (clean <= 0) return '--h --m'
+  const { h, m } = splitSleep(clean)
+  return `${h}h ${String(m).padStart(2, '0')}m`
+}
+
+export default function SmartwatchBleCard ({ onClose }) {
   const watch = useSmartwatchBle()
-  const zone = getHeartRateZone(watch.currentBpm)
+  const liveBpm = watch.currentBpm || watch.restingBpm || 0
+  const zone = getHeartRateZone(liveBpm)
   const [editingMetrics, setEditingMetrics] = useState(false)
-  const [dailyKcalDraft, setDailyKcalDraft] = useState(() => String(Math.round(watch.dailyCaloriesKcal ?? 2180)))
-  const [rhrDraft, setRhrDraft] = useState(() => String(watch.restingBpm ?? 64))
-  const [stepsDraft, setStepsDraft] = useState(() => String(watch.stepsToday ?? 0))
-  const [sleepDraft, setSleepDraft] = useState(() => String(watch.sleepHours ?? 7.5))
-  const [spo2Draft, setSpo2Draft] = useState(() => String(watch.spo2Percent ?? 98))
+  const [dailyKcalDraft, setDailyKcalDraft] = useState('')
+  const [bpmDraft, setBpmDraft] = useState('')
+  const [stepsDraft, setStepsDraft] = useState('')
+  const [sleepHDraft, setSleepHDraft] = useState('')
+  const [sleepMDraft, setSleepMDraft] = useState('')
+  const [spo2Draft, setSpo2Draft] = useState('')
+
+  const seedDraftsFromWatch = () => {
+    const { h, m } = splitSleep(watch.sleepHours)
+    const bpm = watch.currentBpm || watch.restingBpm || 0
+    setDailyKcalDraft(watch.dailyCaloriesKcal > 0 ? String(Math.round(watch.dailyCaloriesKcal)) : '')
+    setBpmDraft(bpm > 0 ? String(bpm) : '')
+    setStepsDraft(watch.stepsToday > 0 ? String(watch.stepsToday) : '')
+    setSleepHDraft(watch.sleepHours > 0 ? String(h) : '')
+    setSleepMDraft(watch.sleepHours > 0 ? String(m) : '')
+    setSpo2Draft(watch.spo2Percent > 0 ? String(watch.spo2Percent) : '')
+  }
 
   const saveMetrics = e => {
     e.preventDefault()
+    const sleepH = Math.max(0, Math.min(24, parseInt(sleepHDraft, 10) || 0))
+    const sleepM = Math.max(0, Math.min(59, parseInt(sleepMDraft, 10) || 0))
+    const sleepHours = Number((sleepH + sleepM / 60).toFixed(2))
+    const bpmVal = Math.max(0, parseInt(bpmDraft, 10) || 0)
+    const spo2Val = spo2Draft === '' ? 0 : Math.max(70, Math.min(100, parseInt(spo2Draft, 10) || 0))
+
     watch.updateDailyMetrics({
       dailyCaloriesKcal: Math.max(0, parseInt(dailyKcalDraft, 10) || 0),
-      restingBpm: Math.max(30, Math.min(180, parseInt(rhrDraft, 10) || 64)),
+      restingBpm: bpmVal,
+      currentBpm: bpmVal,
       stepsToday: Math.max(0, parseInt(stepsDraft, 10) || 0),
-      sleepHours: Math.max(0, Math.min(24, parseFloat(sleepDraft) || 0)),
-      spo2Percent: Math.max(70, Math.min(100, parseInt(spo2Draft, 10) || 98)),
+      sleepHours: Math.min(24, sleepHours),
+      spo2Percent: spo2Val,
     })
     setEditingMetrics(false)
-    useUI.getState().toast('Métricas do relógio atualizadas')
+    useUI.getState().toast('Dados igualados ao visor do relógio')
+  }
+
+  const handleResetAll = () => {
+    watch.resetAllWatchData()
+    setDailyKcalDraft('')
+    setBpmDraft('')
+    setStepsDraft('')
+    setSleepHDraft('')
+    setSleepMDraft('')
+    setSpo2Draft('')
+    setEditingMetrics(false)
+    useUI.getState().toast('Dados do relógio zerados')
   }
 
   return <>
@@ -39,20 +87,22 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
         watch.connectionError
           ? <span style={{ color: 'var(--red)' }}>{watch.connectionError}</span>
           : watch.statusNote || (watch.isConnected
-            ? 'Os batimentos são exibidos ao vivo no topo da tela durante o treino e gravados nas suas séries.'
-            : 'Conecte seu Redmi, Xiaomi ou Samsung via Bluetooth para acompanhar batimentos (BPM) e calorias ao vivo.')
+            ? 'Os batimentos recebidos via Bluetooth são exibidos ao vivo durante o treino.'
+            : 'Conecte seu Redmi, Xiaomi ou Samsung via Bluetooth ou iguale manualmente ao visor do relógio.')
       }
     >
       <Row
-        icon={watch.isConnected ? 'heart' : 'watch'}
-        iconTint={watch.isConnected ? 'var(--red)' : 'var(--grey)'}
+        icon={watch.connectionType === 'ble' && watch.currentBpm > 0 ? 'heart' : 'watch'}
+        iconTint={watch.connectionType === 'ble' ? 'var(--green)' : watch.isConnected ? 'var(--blue)' : 'var(--grey)'}
         title={watch.isConnected ? watch.connectedDeviceName : 'Nenhum relógio conectado'}
         subtitle={
           watch.isConnected
-            ? `${zone.label}${watch.batteryPercent != null ? ` · Bateria ${watch.batteryPercent}%` : ''}`
+            ? (watch.connectionType === 'ble'
+              ? `${zone.label}${watch.batteryPercent != null ? ` · Bateria ${watch.batteryPercent}%` : ''}`
+              : 'Modelo selecionado · iguale ou busque via Bluetooth')
             : 'Toque abaixo para buscar seu relógio'
         }
-        value={watch.isConnected && watch.currentBpm > 0 ? `${watch.currentBpm} BPM` : undefined}
+        value={liveBpm > 0 ? `${liveBpm} BPM` : undefined}
       >
         {watch.isConnected && (
           <Button size="sm" variant="tinted" onClick={watch.disconnectWatch}>
@@ -61,29 +111,27 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
         )}
       </Row>
 
-      {watch.isConnected && (
-        <>
-          <Row
-            icon="flame"
-            iconTint="var(--orange)"
-            title="Resumo da sessão"
-            subtitle={`Média ${watch.avgBpm || '--'} BPM · Pico ${watch.maxBpm || '--'} BPM`}
-            value={`${Math.round(watch.sessionCaloriesKcal)} kcal`}
-          >
-            {watch.sessionCaloriesKcal > 0 && (
-              <button
-                type="button"
-                className="iconbtn"
-                style={{ width: 30, height: 30, fontSize: 'var(--fs-footnote)' }}
-                onClick={watch.resetSessionCalories}
-                aria-label="Zerar calorias da sessão"
-                title="Zerar calorias da sessão"
-              >
-                <Icon name="reset" />
-              </button>
-            )}
-          </Row>
-        </>
+      {watch.connectionType === 'ble' && (
+        <Row
+          icon="flame"
+          iconTint="var(--orange)"
+          title="Sessão Bluetooth atual"
+          subtitle={`Média ${watch.avgBpm || '--'} BPM · Pico ${watch.maxBpm || '--'} BPM`}
+          value={watch.sessionCaloriesKcal > 0 ? `${Math.round(watch.sessionCaloriesKcal)} kcal` : '0 kcal'}
+        >
+          {watch.sessionCaloriesKcal > 0 && (
+            <button
+              type="button"
+              className="iconbtn"
+              style={{ width: 30, height: 30, fontSize: 'var(--fs-footnote)' }}
+              onClick={watch.resetSessionCalories}
+              aria-label="Zerar calorias da sessão"
+              title="Zerar calorias da sessão"
+            >
+              <Icon name="reset" />
+            </button>
+          )}
+        </Row>
       )}
     </Section>
 
@@ -92,17 +140,17 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
       title="Conexão Bluetooth Direta"
       footer={
         watch.bleSupported
-          ? 'Use "Buscar Redmi / Xiaomi / Samsung" para listar qualquer relógio próximo, ou "Sensor de Batimentos" se a transmissão de FC já estiver ligada.'
-          : 'Este navegador não libera Bluetooth direto (ex.: Safari no iPhone). Use o Chrome no Android/PC ou o pareamento rápido abaixo.'
+          ? 'Use "Buscar Redmi / Xiaomi / Samsung" para listar relógios próximos via Web Bluetooth, ou "Sensor de Batimentos" se a transmissão de FC estiver ativa.'
+          : 'Este navegador não libera Bluetooth direto (ex.: Safari no iPhone). Use o Chrome no Android/PC ou iguale os dados do visor abaixo.'
       }
     >
       <Row
         icon="bolt"
         iconTint="var(--green)"
         title={watch.isConnecting ? 'Buscando aparelhos...' : 'Buscar Redmi / Xiaomi / Samsung (Bluetooth)'}
-        subtitle="Lista dispositivos BLE próximos (inclui Mi Band, Redmi Watch e Galaxy)"
+        subtitle="Lista dispositivos BLE próximos (Mi Band, Redmi Watch, Galaxy)"
         accessory="chevron"
-        onClick={watch.isConnecting ? undefined : () => watch.connectBle(true)}
+        onClick={watch.isConnecting ? undefined : () => watch.connectBle(true, watch.connectedDeviceName)}
       />
       <Row
         icon="heart"
@@ -110,14 +158,14 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
         title="Conectar Sensor de Batimentos (BLE FC)"
         subtitle="Para relógios e cintas transmitindo frequência cardíaca padrão (0x180D)"
         accessory="chevron"
-        onClick={watch.isConnecting ? undefined : () => watch.connectBle(false)}
+        onClick={watch.isConnecting ? undefined : () => watch.connectBle(false, watch.connectedDeviceName)}
       />
     </Section>
 
-    {/* Pareamento Rápido por Marca */}
+    {/* Selecionar Marca do Relógio */}
     <Section
-      title="Pareamento Rápido por Marca"
-      footer="Selecione seu modelo para ativar o painel de batimentos, zonas cardíacas e estimativa calórica imediatamente."
+      title="Selecionar Marca do Relógio"
+      footer="Escolha o seu modelo para abrir o ajuste fiel com os números exibidos no visor do seu relógio."
     >
       {WATCH_PRESETS.map(brand => {
         const active = watch.isConnected && watch.connectedDeviceName === brand
@@ -127,61 +175,63 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
             icon="watch"
             iconTint={active ? 'var(--green)' : 'var(--blue)'}
             title={brand}
-            subtitle={active ? 'Sincronização ativa' : 'Toque para conectar'}
+            subtitle={active ? 'Modelo selecionado' : 'Toque para selecionar'}
             accessory={active ? 'check' : 'chevron'}
             onClick={() => {
               watch.connectBrandPreset(brand)
-              useUI.getState().toast(`${brand} conectado`)
+              seedDraftsFromWatch()
+              setEditingMetrics(true)
+              useUI.getState().toast(`${brand} selecionado`)
             }}
           />
         )
       })}
     </Section>
 
-    {/* Métricas Diárias do Relógio */}
-    <Section title="Métricas Diárias do Corpo">
+    {/* Igualar Dados com o Visor do Relógio */}
+    <Section title="Igualar Dados com o Visor do Relógio">
       <Row
         icon="flame"
         iconTint="var(--orange)"
-        title="Calorias gastas hoje"
-        subtitle={`Ativas ${Math.round(watch.activeCaloriesKcal || 0)} kcal`}
-        value={`${Math.round(watch.dailyCaloriesKcal || 0)} kcal`}
+        title="Calorias no visor"
+        subtitle={
+          watch.activeCaloriesKcal > 0 && watch.activeCaloriesKcal !== watch.dailyCaloriesKcal
+            ? `Ativas ${Math.round(watch.activeCaloriesKcal)} kcal`
+            : undefined
+        }
+        value={watch.dailyCaloriesKcal > 0 ? `${Math.round(watch.dailyCaloriesKcal)} kcal` : '--'}
       />
       <Row
         icon="heart"
         iconTint="var(--red)"
-        title="FC de repouso"
-        value={`${watch.restingBpm || 64} BPM`}
+        title="Batimentos / Repouso"
+        value={liveBpm > 0 ? `${liveBpm} BPM` : '--'}
       />
       <Row
         icon="figureRun"
         iconTint="var(--green)"
         title="Passos hoje"
-        value={String(watch.stepsToday)}
+        value={watch.stepsToday > 0 ? watch.stepsToday.toLocaleString('pt-BR') : '--'}
       />
       <Row
         icon="moon"
         iconTint="var(--indigo)"
         title="Sono"
-        value={`${watch.sleepHours} h`}
+        value={formatSleep(watch.sleepHours)}
       />
       <Row
         icon="heart"
         iconTint="var(--red)"
         title="Oxigenação (SpO2)"
-        value={`${watch.spo2Percent}%`}
+        value={watch.spo2Percent > 0 ? `${watch.spo2Percent}%` : '--%'}
       />
       <Row
         icon="pencil"
         iconTint="var(--grey)"
-        title={editingMetrics ? 'Fechar edição' : 'Atualizar calorias, sono e passos'}
+        title={editingMetrics ? 'Fechar edição' : 'Igualar dados ao visor do relógio'}
         accessory="chevron"
         onClick={() => {
-          setDailyKcalDraft(String(Math.round(watch.dailyCaloriesKcal ?? 2180)))
-          setRhrDraft(String(watch.restingBpm ?? 64))
-          setStepsDraft(String(watch.stepsToday ?? 0))
-          setSleepDraft(String(watch.sleepHours ?? 7.5))
-          setSpo2Draft(String(watch.spo2Percent ?? 98))
+          if (!editingMetrics) seedDraftsFromWatch()
           setEditingMetrics(v => !v)
         }}
       />
@@ -189,10 +239,11 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
         <form onSubmit={saveMetrics} style={{ padding: '12px 16px', display: 'grid', gap: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
             <label className="small muted" style={{ display: 'grid', gap: 4 }}>
-              <span>Calorias hoje (kcal)</span>
+              <span>Calorias no visor (kcal)</span>
               <input
                 type="number"
                 inputMode="numeric"
+                placeholder="Ex: 420"
                 className="field"
                 style={{ width: '100%', minWidth: 0 }}
                 value={dailyKcalDraft}
@@ -200,16 +251,17 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
               />
             </label>
             <label className="small muted" style={{ display: 'grid', gap: 4 }}>
-              <span>FC Repouso (BPM)</span>
+              <span>Batimentos (BPM)</span>
               <input
                 type="number"
                 inputMode="numeric"
-                min="30"
-                max="180"
+                min="0"
+                max="235"
+                placeholder="Ex: 72"
                 className="field"
                 style={{ width: '100%', minWidth: 0 }}
-                value={rhrDraft}
-                onChange={e => setRhrDraft(e.target.value)}
+                value={bpmDraft}
+                onChange={e => setBpmDraft(e.target.value)}
               />
             </label>
           </div>
@@ -219,6 +271,7 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
               <input
                 type="number"
                 inputMode="numeric"
+                placeholder="Ex: 5840"
                 className="field"
                 style={{ width: '100%', minWidth: 0 }}
                 value={stepsDraft}
@@ -226,24 +279,42 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
               />
             </label>
             <label className="small muted" style={{ display: 'grid', gap: 4 }}>
-              <span>Sono (h)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.1"
-                className="field"
-                style={{ width: '100%', minWidth: 0 }}
-                value={sleepDraft}
-                onChange={e => setSleepDraft(e.target.value)}
-              />
+              <span>Sono (h / min)</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="24"
+                  placeholder="h"
+                  className="field"
+                  style={{ width: '100%', minWidth: 0 }}
+                  value={sleepHDraft}
+                  onChange={e => setSleepHDraft(e.target.value)}
+                  aria-label="Horas de sono"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="59"
+                  placeholder="min"
+                  className="field"
+                  style={{ width: '100%', minWidth: 0 }}
+                  value={sleepMDraft}
+                  onChange={e => setSleepMDraft(e.target.value)}
+                  aria-label="Minutos de sono"
+                />
+              </div>
             </label>
             <label className="small muted" style={{ display: 'grid', gap: 4 }}>
               <span>SpO2 (%)</span>
               <input
                 type="number"
                 inputMode="numeric"
-                min="70"
+                min="0"
                 max="100"
+                placeholder="Ex: 98"
                 className="field"
                 style={{ width: '100%', minWidth: 0 }}
                 value={spo2Draft}
@@ -251,7 +322,14 @@ export default function SmartwatchBleCard ({ compact = false, onClose }) {
               />
             </label>
           </div>
-          <Button type="submit" variant="primary" size="sm">Salvar métricas</Button>
+          <div className="row" style={{ gap: 8 }}>
+            <Button type="submit" variant="primary" size="sm" style={{ flex: 1 }}>
+              Salvar igual ao relógio
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={handleResetAll}>
+              Zerar tudo
+            </Button>
+          </div>
         </form>
       )}
     </Section>
@@ -287,7 +365,7 @@ export function openSmartwatchSheet () {
       <p className="muted small" style={{ marginTop: 0, marginBottom: 14 }}>
         Redmi, Xiaomi Mi Band, Samsung Galaxy Watch, Amazfit e Garmin.
       </p>
-      <SmartwatchBleCard compact onClose={close} />
+      <SmartwatchBleCard onClose={close} />
     </>
   ))
 }
