@@ -363,9 +363,12 @@ export async function handleServerlessApi(rawPath, init = {}) {
     const acc = getCurrentAccount()
     if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
     return {
+      set: !!acc.passwordHash,
       hasPassword: !!acc.passwordHash,
+      name: acc.name,
       email: acc.email || null,
       passkeys: (acc.passkeys || []).length,
+      nameTaken: false,
     }
   }
 
@@ -374,11 +377,38 @@ export async function handleServerlessApi(rawPath, init = {}) {
     if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
     const accounts = readAccounts()
     const idx = accounts.findIndex(a => a.id === acc.id)
-    if (idx !== -1) {
-      accounts[idx].passwordHash = await hashPw(body.next || '')
-      writeAccounts(accounts)
+    if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
+    if (acc.passwordHash && body.current !== undefined) {
+      const currHash = await hashPw(body.current)
+      if (currHash !== acc.passwordHash) {
+        throw apiError(401, 'Your current password is not right.', 'current-wrong')
+      }
     }
-    return { ok: true, hasPassword: true }
+    const nextPw = String(body.next || '')
+    if (nextPw.length < 4) throw apiError(400, 'Password too short.', 'too-short')
+    accounts[idx].passwordHash = await hashPw(nextPw)
+    writeAccounts(accounts)
+    return { ok: true, hasPassword: true, set: true }
+  }
+
+  if (pathname === '/api/account/password' && method === 'DELETE') {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    if (!(acc.passkeys || []).length) {
+      throw apiError(400, 'This password is the only way into your profile.', 'last-way-in')
+    }
+    const accounts = readAccounts()
+    const idx = accounts.findIndex(a => a.id === acc.id)
+    if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
+    if (acc.passwordHash && body.current !== undefined) {
+      const currHash = await hashPw(body.current)
+      if (currHash !== acc.passwordHash) {
+        throw apiError(401, 'Your current password is not right.', 'current-wrong')
+      }
+    }
+    accounts[idx].passwordHash = null
+    writeAccounts(accounts)
+    return { ok: true, hasPassword: false, set: false }
   }
 
   if (pathname === '/api/account/email' && (method === 'POST' || method === 'DELETE')) {
@@ -386,12 +416,30 @@ export async function handleServerlessApi(rawPath, init = {}) {
     if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
     const accounts = readAccounts()
     const idx = accounts.findIndex(a => a.id === acc.id)
-    const nextEmail = method === 'DELETE' ? null : String(body.email || '').trim().toLowerCase() || null
-    if (idx !== -1) {
-      accounts[idx].email = nextEmail
-      writeAccounts(accounts)
+    if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
+
+    if (acc.passwordHash && body.current !== undefined) {
+      const currHash = await hashPw(body.current)
+      if (currHash !== acc.passwordHash) {
+        throw apiError(401, 'Your current password is not right.', 'current-wrong')
+      }
     }
-    return { ok: true, email: nextEmail }
+
+    let nextEmail = null
+    if (method === 'POST') {
+      const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@(?=.{1,253}$)[^\s@<>()[\]\\,;:"._-][^\s@<>()[\]\\,;:"]*\.[^\s@<>()[\]\\,;:".]{2,}$/u
+      nextEmail = String(body.email || '').normalize('NFKC').trim().toLowerCase()
+      if (!nextEmail || nextEmail.length > 254 || !EMAIL_RE.test(nextEmail) || nextEmail.includes('..')) {
+        throw apiError(400, 'That is not an e-mail address.', 'email-invalid')
+      }
+      if (accounts.some(a => a.id !== acc.id && a.email && a.email.toLowerCase() === nextEmail)) {
+        throw apiError(409, 'Another profile already uses this e-mail address.', 'email-taken')
+      }
+    }
+
+    accounts[idx].email = nextEmail
+    writeAccounts(accounts)
+    return { ok: true, email: nextEmail, user: toPublicUser(accounts[idx]) }
   }
 
   if (pathname === '/api/account/delete' && method === 'POST') {
@@ -450,8 +498,27 @@ export async function handleServerlessApi(rawPath, init = {}) {
   }
 
   // 11. Auxiliary routes (Activity, Presence, Integrations, Tokens, Media, Push)
+  if (pathname === '/api/push/public-key') {
+    return { ok: true, key: null, mode: 'local' }
+  }
+  if (pathname === '/api/push/status') {
+    let sub = false
+    try { sub = localStorage.getItem('opengym_local_notif_v1') === '1' } catch { sub = false }
+    return { ok: true, subscribed: sub, mode: 'local' }
+  }
+  if (pathname === '/api/push/subscribe') {
+    try { localStorage.setItem('opengym_local_notif_v1', '1') } catch { /* ignore */ }
+    return { ok: true, subscribed: true, mode: 'local' }
+  }
+  if (pathname === '/api/push/unsubscribe') {
+    try { localStorage.removeItem('opengym_local_notif_v1') } catch { /* ignore */ }
+    return { ok: true, subscribed: false, mode: 'local' }
+  }
+  if (pathname === '/api/push/test') {
+    return { ok: true, mode: 'local' }
+  }
   if (pathname === '/api/activity' || pathname.startsWith('/api/push/')) {
-    return { ok: true, subscribed: false }
+    return { ok: true, subscribed: false, mode: 'local' }
   }
   if (pathname === '/api/integrations') {
     return { providers: [], connections: [] }

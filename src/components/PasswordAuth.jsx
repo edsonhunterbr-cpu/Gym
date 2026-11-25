@@ -328,21 +328,24 @@ export function PasswordRow({ version = 0 }) {
   const [st, setSt] = useState(null)   // GET /api/account/password
   const [unreached, setUnreached] = useState(false)
   const load = () => api('/api/account/password').then(r => { setSt(r); setUnreached(false) }).catch(e => setUnreached(notReached(e)))
+  const refresh = () => {
+    load()
+    api('/api/me').then(r => { if (r?.user) useStore.getState().setUser(r.user) }).catch(() => {})
+  }
   useEffect(() => { load() }, [version])
   useAgainOnceReached(unreached, load)
   if (!st) return null
-  // Nothing here could set a first password without a passkey ceremony.
-  if (!st.set && (!webauthnOK() || !st.passkeys)) return null
+  const canPassword = st.set || (webauthnOK() && st.passkeys > 0)
   const blocked = !st.set && st.nameTaken
   const subtitle = blocked ? t('Another profile already signs in with this name.')
     : st.set ? t('Set · sign in as “{0}”', st.name)
     : t('Not set. Handy for signing in where passkeys don’t work.')
   return <>
-    <Row icon="key" iconTint="var(--orange)" title={t('Password')} subtitle={subtitle} accessory={blocked ? 'none' : 'chevron'}
-      onClick={blocked ? undefined : () => ui().openSheet(close => <PasswordSheet status={st} close={close} done={load} />)} />
-    {/* The server only signs in by an address that belongs to a profile with a password, so
-        without one the row is left out; one already saved stays reachable to change or remove. */}
-    {(st.set || st.email) && <EmailRow status={st} done={load} />}
+    {canPassword && (
+      <Row icon="key" iconTint="var(--orange)" title={t('Password')} subtitle={subtitle} accessory={blocked ? 'none' : 'chevron'}
+        onClick={blocked ? undefined : () => ui().openSheet(close => <PasswordSheet status={st} close={close} done={refresh} />)} />
+    )}
+    <EmailRow status={st} done={refresh} />
   </>
 }
 
@@ -432,37 +435,52 @@ function RemovePasswordSheet({ status, close, done }) {
    the proof a password does (ProveOwner): a copied session must not choose how the owner signs
    in. `status` is GET /api/account/password, whose `email` only the owner ever gets. */
 export function EmailRow({ status, done }) {
-  const subtitle = status.email && !status.set ? t('“{0}” is saved, but signs in only once this profile has a password.', status.email)
-    : status.email ? t('Sign in with “{0}” instead of your name', status.email)
-    : t('Not set. Lets you sign in with an e-mail instead of your name.')
-  return <Row icon="envelope" iconTint="var(--blue)" title={t('Sign-in e-mail')} subtitle={subtitle} accessory="chevron"
+  const subtitle = status.email && !status.set
+    ? `${status.email} · defina uma senha para entrar com e-mail`
+    : status.email
+      ? `E-mail vinculado: ${status.email}`
+      : 'Vincule um e-mail à sua conta para entrar com e-mail e senha.'
+  return <Row icon="envelope" iconTint="var(--blue)" title={status.email ? t('Sign-in e-mail') : 'Vincular conta ao e-mail'} subtitle={subtitle} accessory="chevron"
     onClick={() => ui().openSheet(close => <EmailSheet status={status} close={close} done={done} />)} />
 }
 
-// Two steps: the address first, checked here before any passkey prompt opens, then the proof,
-// which carries the save. An address in use is only refused after the proof (the server's rule,
-// so that asking costs something), and is said on the proof step.
+// Two steps when owner proof is needed (passkey or existing password); direct save otherwise.
 export function EmailSheet({ status, close, done }) {
   const [email, setEmail] = useState(status.email || '')
   const [step, setStep] = useState('edit')   // 'edit' | 'confirm'
+  const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const clean = email.trim()
-  const next = ev => {
+  const needsProof = status.passkeys > 0 || !!status.set
+
+  const save = async (proof = {}) => {
+    const res = await api('/api/account/email', { method: 'POST', body: JSON.stringify({ email: clean, ...proof }) })
+    if (res?.user) useStore.getState().setUser(res.user)
+    close(); done()
+    toast(t('E-mail saved'))
+  }
+
+  const next = async ev => {
     ev.preventDefault()
+    if (busy) return
     const bad = !clean || !looksLikeEmail(clean) ? t('That is not an e-mail address.')
       : foldEmail(clean) === status.email ? t('That is already your sign-in e-mail.')
       : null
     if (bad) { setErr(bad); return }
-    setErr(null); setStep('confirm')
+    setErr(null)
+    if (!needsProof) {
+      setBusy(true)
+      try { await save({}) }
+      catch (e) { setErr(passwordError(e)) }
+      finally { setBusy(false) }
+      return
+    }
+    setStep('confirm')
   }
-  const save = async proof => {
-    await api('/api/account/email', { method: 'POST', body: JSON.stringify({ email: clean, ...proof }) })
-    close(); done()
-    toast(t('E-mail saved'))
-  }
+
   const remove = () => ui().openSheet(c => <RemoveEmailSheet status={status} close={c} done={() => { close(); done() }} />)
   return <>
-    <h3>{status.email ? t('Change sign-in e-mail') : t('Add a sign-in e-mail')}</h3>
+    <h3>{status.email ? t('Change sign-in e-mail') : 'Vincular conta ao e-mail'}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>
       {t('Type it at “Sign in with password” instead of your profile name. We never send anything to it; a forgotten password is still reset by your admin.')}
     </div>
@@ -472,11 +490,11 @@ export function EmailSheet({ status, close, done }) {
           value={email} onChange={e => setEmail(e.target.value)} {...field} />
         {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
         <div style={{ height: 12 }} />
-        <Button type="submit" variant="primary">{t('Continue')}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{needsProof ? t('Continue') : t('Save')}</Button>
       </form>
       {status.email && <>
         <div style={{ height: 8 }} />
-        <button type="button" className="btn danger" onClick={remove}>{t('Remove e-mail')}</button>
+        <button type="button" className="btn danger" disabled={busy} onClick={remove}>{t('Remove e-mail')}</button>
       </>}
     </> : <>
       <div className="small" style={{ marginBottom: 6, fontWeight: 600, overflowWrap: 'anywhere' }}>{clean}</div>
@@ -490,7 +508,8 @@ export function EmailSheet({ status, close, done }) {
 
 function RemoveEmailSheet({ status, close, done }) {
   const remove = async proof => {
-    await api('/api/account/email', { method: 'DELETE', body: JSON.stringify(proof) })
+    const res = await api('/api/account/email', { method: 'DELETE', body: JSON.stringify(proof) })
+    if (res?.user) useStore.getState().setUser(res.user)
     close(); done()
     toast(t('E-mail removed'))
   }

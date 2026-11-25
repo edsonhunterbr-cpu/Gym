@@ -1414,6 +1414,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />
           <AccountIdRow id={user.id} />
         </> : webauthnOK() ? <>
+          {pwOn && <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
+            subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />}
           <Row icon="plusCircle" iconTint="var(--acc)" title={t('Create passkey profile')} subtitle={t('Keeps your data safe and separate per person.')} accessory="chevron" onClick={registerHere} />
           <Row icon="fingerprint" iconTint="var(--blue)" title={t('Sign in with passkey')} accessory="chevron" onClick={passkeySignIn} />
           {/* The Login screen offers both of these; a guest who skipped it had no way to either from here. */}
@@ -1423,6 +1425,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <KeptChangesRows />
         </> : pwOn ? <>
           {/* No passkeys in this browser (plain http on a LAN address, say): a password is the way in. */}
+          <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
+            subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />
           <Row icon="plusCircle" iconTint="var(--acc)" title={t('Create new profile')} subtitle={t('Keeps your data safe and separate per person.')} accessory="chevron" onClick={openPasswordRegister} />
           <Row icon="key" iconTint="var(--orange)" title={t('Sign in with password')} accessory="chevron" onClick={() => openPasswordSignIn()} />
           <KeptChangesRows />
@@ -1478,7 +1482,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   const acct = DEMO ? { title: t('Demo'), sub: t('Example data, only in this browser.') }
     : user ? {
       title: user.name || t('Account'),
-      sub: sync && sync.status && sync.status !== 'ok' ? t('Sync needs a look') : MOBILE ? t('Synced with your server') : t('Account, devices and sync'),
+      sub: sync && sync.status && sync.status !== 'ok' ? t('Sync needs a look') : MOBILE ? t('Synced with your server') : user.email ? user.email : t('Account, devices and sync'),
     }
     : MOBILE ? { title: t('This phone'), sub: t('All data stays on this phone') }
     : { title: t('Guest'), sub: t('Your data lives on this device. Sign in to sync.') }
@@ -1782,7 +1786,11 @@ function PushCard({ S, update, toast }) {
       .then(ok => { if (!gone) setOn(ok) })
       .catch(e => {
         if (e?.refused) { if (!gone) { setOn(false); toast(e.message) } return }
-        return navigator.serviceWorker.ready.then(reg => reg.pushManager.getSubscription()).then(sub => { if (!gone) setOn(!!sub) }).catch(() => {})
+        if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+        return navigator.serviceWorker.ready
+          .then(reg => reg?.pushManager?.getSubscription?.())
+          .then(sub => { if (!gone) setOn(!!sub) })
+          .catch(() => {})
       })
     return () => { gone = true }
   }, [supported])

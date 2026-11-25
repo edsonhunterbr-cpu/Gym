@@ -2,12 +2,15 @@
 // server-side per user, same as everything else under /api).
 import { api } from './api.js'
 
+const LOCAL_NOTIF_KEY = 'opengym_local_notif_v1'
+
 // main.jsx registers the service worker on https only, so on any other origin there is no
 // worker and `navigator.serviceWorker.ready` never settles — the toggle looked usable and hung.
-const secureOrigin = () => typeof location === 'undefined' || location.protocol === 'https:'
-export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && secureOrigin()
+const secureOrigin = () => typeof location === 'undefined' || location.protocol === 'https:' || location.hostname === 'localhost'
+export const pushSupported = () => typeof window !== 'undefined' && 'Notification' in window && secureOrigin()
 
 const urlBase64ToUint8Array = b64 => {
+  if (!b64 || typeof b64 !== 'string') return new Uint8Array(0)
   const padded = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')
   const raw = atob(padded)
   return Uint8Array.from([...raw].map(c => c.charCodeAt(0)))
@@ -77,64 +80,89 @@ async function register(reg, key, sub) {
 }
 
 export async function enablePush() {
-  if (!pushSupported()) throw new Error('Push notifications are not supported in this browser')
+  if (!pushSupported()) throw new Error('Notificações não são suportadas neste navegador.')
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error('Notifications permission was not granted')
-  const reg = await readyWorker()
-  const { key } = await api('/api/push/public-key')
-  const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) })
-  await shareDeviceId()
-  await register(reg, key, subscription)
+  if (perm !== 'granted') throw new Error('Permissão de notificações negada no navegador.')
+
+  const res = await api('/api/push/public-key')
+  const key = res?.key
+
+  if (key && 'serviceWorker' in navigator && 'PushManager' in window) {
+    const reg = await readyWorker()
+    const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) })
+    await shareDeviceId()
+    await register(reg, key, subscription)
+    return
+  }
+
+  try { localStorage.setItem(LOCAL_NOTIF_KEY, '1') } catch { /* ignore */ }
+  await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ mode: 'local' }) }).catch(() => {})
 }
 
 export async function disablePush() {
-  if (!pushSupported()) return
-  const reg = await readyWorker()
-  const sub = await reg.pushManager.getSubscription()
-  if (!sub) return
-  await sub.unsubscribe()
-  await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {})
+  try { localStorage.removeItem(LOCAL_NOTIF_KEY) } catch { /* ignore */ }
+  await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ mode: 'local' }) }).catch(() => {})
+  if (!pushSupported() || !('serviceWorker' in navigator) || !('PushManager' in window)) return
+  try {
+    const reg = await readyWorker()
+    const sub = await reg?.pushManager?.getSubscription?.()
+    if (!sub) return
+    await sub.unsubscribe()
+    await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {})
+  } catch { /* ignore */ }
 }
 
-/* Brings the server's copy of this browser's subscription back in line with the browser's.
-   Called once per signed-in boot and when Settings opens. The browser keeps its subscription
-   through anything that happens on the server — a row pruned after a dead send, a rebuilt
-   db.json, a regenerated VAPID key — and the toggle used to read "on" from the browser's side
-   while nothing was ever going to arrive. Resolves to whether the server now holds it:
-   - no permission or no subscription here → false, nothing to do;
-   - the server already has this endpoint under this browser's device id → true, no write;
-   - the server has it under no device id or another one → sent again with this one, true;
-   - the server lost it → re-registered, true;
-   - the server's key changed → the old subscription is useless; unsubscribe, subscribe against
-     the new key, register, true;
-   - the server has the endpoint under another account → a fresh subscription, sent once more
-     (register above); if that is refused too, it throws with `refused` set.
-   Network failures propagate — the caller decides what "unknown" means for it. */
+/* Brings the server's copy of this browser's subscription back in line with the browser's. */
 export async function syncPushSubscription() {
   if (!pushSupported() || Notification.permission !== 'granted') return false
+  const res = await api('/api/push/public-key')
+  const key = res?.key
+
+  if (!key) {
+    try { return localStorage.getItem(LOCAL_NOTIF_KEY) === '1' } catch { return false }
+  }
+
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false
   const reg = await readyWorker()
-  let sub = await reg.pushManager.getSubscription()
+  let sub = await reg?.pushManager?.getSubscription?.()
   if (!sub) return false
   await shareDeviceId()
-  const { key } = await api('/api/push/public-key')
   const mine = sub.options?.applicationServerKey
-  if (mine && key && bytesToUrlBase64(mine) !== key.replace(/=+$/, '')) {
+  if (mine && bytesToUrlBase64(mine) !== key.replace(/=+$/, '')) {
     await sub.unsubscribe().catch(() => {})
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) })
     await register(reg, key, sub)
     return true
   }
-  // A row the server stores under no device id, or another one, is sent again with this
-  // browser's: the same endpoint and keys, and the server's upsert keeps the row's created date.
-  // Without the id the server cannot tell this browser's rest-timer alert from the account's, and
-  // sends it to every device. Such rows come from before device ids, or from the worker re-sending
-  // a rotated subscription with no id to hand, and the check used to stop at "subscribed". An api
-  // from before this answer sends no deviceId at all (not null): it cannot say, and a re-send it
-  // never reports back would be a db.json write on every boot.
   const { subscribed, deviceId: storedAs } = await api('/api/push/status?endpoint=' + encodeURIComponent(sub.endpoint))
   const id = deviceId()
   if (!subscribed || (id && storedAs !== undefined && storedAs !== id)) await register(reg, key, sub)
   return true
 }
 
-export const sendTestPush = () => api('/api/push/test', { method: 'POST', body: '{}' })
+export async function sendTestPush() {
+  let local = false
+  try { local = localStorage.getItem(LOCAL_NOTIF_KEY) === '1' } catch { local = false }
+  if (local) {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await readyWorker(2000)
+          if (reg?.showNotification) {
+            await reg.showNotification('openGym', {
+              body: 'Notificações e lembretes ativados com sucesso!',
+              icon: '/icon-192.png',
+            })
+            return { ok: true, mode: 'local' }
+          }
+        } catch { /* fallback below */ }
+      }
+      new Notification('openGym', {
+        body: 'Notificações e lembretes ativados com sucesso!',
+        icon: '/icon-192.png',
+      })
+    }
+    return { ok: true, mode: 'local' }
+  }
+  return api('/api/push/test', { method: 'POST', body: '{}' })
+}
