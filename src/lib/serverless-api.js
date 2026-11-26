@@ -34,6 +34,8 @@ async function hashPw(pw) {
   return `h_${Math.abs(h)}`
 }
 
+const normId = s => String(s || '').normalize('NFKC').trim().toLowerCase()
+
 function readAccounts() {
   try {
     const raw = localStorage.getItem(ACCOUNTS_KEY)
@@ -162,18 +164,19 @@ export async function handleServerlessApi(rawPath, init = {}) {
 
   // 4. Password Registration
   if (pathname === '/api/register/password' && method === 'POST') {
-    const name = String(body.name || '').trim()
+    const name = String(body.name || '').normalize('NFKC').trim()
     const password = String(body.password || '')
-    const email = body.email ? String(body.email).trim().toLowerCase() : null
+    const email = body.email ? normId(body.email) : null
 
     if (!name) throw apiError(400, 'Enter your name.', 'name-required')
     if (password.length < 4) throw apiError(400, 'Password too short.', 'too-short')
 
     const accounts = readAccounts()
-    if (accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) {
+    const nameKey = normId(name)
+    if (accounts.some(a => normId(a.name) === nameKey)) {
       throw apiError(409, 'Another profile already signs in with this name.', 'name-taken')
     }
-    if (email && accounts.some(a => a.email && a.email.toLowerCase() === email)) {
+    if (email && accounts.some(a => a.email && normId(a.email) === email)) {
       throw apiError(409, 'Another profile already uses this e-mail address.', 'email-taken')
     }
 
@@ -197,25 +200,78 @@ export async function handleServerlessApi(rawPath, init = {}) {
 
   // 5. Password Login
   if (pathname === '/api/login/password' && method === 'POST') {
-    const query = String(body.name || '').trim().toLowerCase()
+    const query = normId(body.name)
     const password = String(body.password || '')
     if (!query || !password) throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
 
     const accounts = readAccounts()
-    const found = accounts.find(
-      a => a.name.toLowerCase() === query || (a.email && a.email.toLowerCase() === query)
+    if (!accounts.length) {
+      throw apiError(401, 'Nenhuma conta foi criada ou salva neste navegador/endereço ainda.', 'no-local-account')
+    }
+
+    const matching = accounts.filter(
+      a => (a.email && normId(a.email) === query) || normId(a.name) === query
     )
-    if (!found || !found.passwordHash) {
-      throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
+    const candidates = query.includes('@')
+      ? [
+          ...matching.filter(a => a.email && normId(a.email) === query),
+          ...matching.filter(a => !(a.email && normId(a.email) === query)),
+        ]
+      : matching
+
+    if (!candidates.length) {
+      throw apiError(401, 'Nenhuma conta com este nome ou e-mail foi encontrada neste navegador.', 'account-not-found')
+    }
+
+    const withPw = candidates.filter(a => !!a.passwordHash)
+    if (!withPw.length) {
+      throw apiError(401, 'Esta conta usa apenas Passkey e ainda não tem senha definida.', 'no-password-set')
     }
 
     const inputHash = await hashPw(password)
-    if (found.passwordHash !== inputHash) {
-      throw apiError(401, 'Wrong name, e-mail or password.', 'bad-credentials')
+    const trimmed = password.trim()
+    const trimmedHash = trimmed !== password ? await hashPw(trimmed) : null
+    const matched = withPw.find(
+      a => a.passwordHash === inputHash || (trimmedHash && a.passwordHash === trimmedHash)
+    )
+
+    if (!matched) {
+      throw apiError(401, 'Senha incorreta para esta conta.', 'bad-credentials')
     }
 
-    setSessionUid(found.id)
-    return { user: toPublicUser(found) }
+    setSessionUid(matched.id)
+    return { user: toPublicUser(matched) }
+  }
+
+  // 5b. Local Password Reset (when user forgot or wants to set a new password on this browser)
+  if (pathname === '/api/login/password-reset' && method === 'POST') {
+    const query = normId(body.name)
+    const nextPw = String(body.next || '')
+    if (!query) throw apiError(400, 'Enter your name or e-mail.', 'account-not-found')
+    if (nextPw.length < 4) throw apiError(400, 'Password too short.', 'too-short')
+
+    const accounts = readAccounts()
+    if (!accounts.length) {
+      throw apiError(401, 'Nenhuma conta foi criada ou salva neste navegador/endereço ainda.', 'no-local-account')
+    }
+
+    const matching = accounts.filter(
+      a => (a.email && normId(a.email) === query) || normId(a.name) === query
+    )
+    if (!matching.length) {
+      throw apiError(401, 'Nenhuma conta com este nome ou e-mail foi encontrada neste navegador.', 'account-not-found')
+    }
+
+    const target =
+      (query.includes('@') && matching.find(a => a.email && normId(a.email) === query)) ||
+      matching.find(a => !!a.passwordHash) ||
+      matching[0]
+
+    const idx = accounts.findIndex(a => a.id === target.id)
+    accounts[idx].passwordHash = await hashPw(nextPw)
+    writeAccounts(accounts)
+    setSessionUid(accounts[idx].id)
+    return { user: toPublicUser(accounts[idx]) }
   }
 
   // 6. WebAuthn Passkey Registration
@@ -378,9 +434,11 @@ export async function handleServerlessApi(rawPath, init = {}) {
     const accounts = readAccounts()
     const idx = accounts.findIndex(a => a.id === acc.id)
     if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
-    if (acc.passwordHash && body.current !== undefined) {
-      const currHash = await hashPw(body.current)
-      if (currHash !== acc.passwordHash) {
+    if (accounts[idx].passwordHash && body.current !== undefined) {
+      const currRaw = String(body.current || '')
+      const currHash = await hashPw(currRaw)
+      const currTrim = currRaw.trim() !== currRaw ? await hashPw(currRaw.trim()) : null
+      if (accounts[idx].passwordHash !== currHash && (!currTrim || accounts[idx].passwordHash !== currTrim)) {
         throw apiError(401, 'Your current password is not right.', 'current-wrong')
       }
     }
@@ -400,9 +458,11 @@ export async function handleServerlessApi(rawPath, init = {}) {
     const accounts = readAccounts()
     const idx = accounts.findIndex(a => a.id === acc.id)
     if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
-    if (acc.passwordHash && body.current !== undefined) {
-      const currHash = await hashPw(body.current)
-      if (currHash !== acc.passwordHash) {
+    if (accounts[idx].passwordHash && body.current !== undefined) {
+      const currRaw = String(body.current || '')
+      const currHash = await hashPw(currRaw)
+      const currTrim = currRaw.trim() !== currRaw ? await hashPw(currRaw.trim()) : null
+      if (accounts[idx].passwordHash !== currHash && (!currTrim || accounts[idx].passwordHash !== currTrim)) {
         throw apiError(401, 'Your current password is not right.', 'current-wrong')
       }
     }
@@ -418,9 +478,11 @@ export async function handleServerlessApi(rawPath, init = {}) {
     const idx = accounts.findIndex(a => a.id === acc.id)
     if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
 
-    if (acc.passwordHash && body.current !== undefined) {
-      const currHash = await hashPw(body.current)
-      if (currHash !== acc.passwordHash) {
+    if (accounts[idx].passwordHash && body.current !== undefined) {
+      const currRaw = String(body.current || '')
+      const currHash = await hashPw(currRaw)
+      const currTrim = currRaw.trim() !== currRaw ? await hashPw(currRaw.trim()) : null
+      if (accounts[idx].passwordHash !== currHash && (!currTrim || accounts[idx].passwordHash !== currTrim)) {
         throw apiError(401, 'Your current password is not right.', 'current-wrong')
       }
     }
