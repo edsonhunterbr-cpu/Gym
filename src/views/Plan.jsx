@@ -192,6 +192,27 @@ export default function Plan() {
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
       options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
+    <button
+      type="button"
+      className="lrow tap"
+      style={{ background: 'var(--surface)', borderRadius: 14, marginBottom: 12, border: '1px solid var(--sep-op)' }}
+      onClick={() => nav('/personal')}
+    >
+      <span className="lrow-i" style={{ '--tint': 'var(--acc)' }}>
+        <Icon name="personCircle" />
+      </span>
+      <span className="lrow-m">
+        <span className="lrow-t">
+          {S.personalTrainer?.name ? `Personal: ${S.personalTrainer.name}` : 'Personal Trainer'}
+        </span>
+        <span className="lrow-s">
+          {S.personalTrainer?.name
+            ? 'Montar novo treino, enviar link ou atualizar fichas'
+            : 'Inserir Personal para montar seu treino na sua conta'}
+        </span>
+      </span>
+      <Icon name="chevronRight" className="lrow-c" />
+    </button>
     {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}

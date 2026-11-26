@@ -48,7 +48,7 @@ export const PAGES = {
   // Trainers and gyms (TRAINERS=on on the server, docs/TRAINERS.md): who sees what of your training.
   // Settings → Integrations → API tokens (docs/API_TOKENS.md): scoped tokens for MCP and scripts.
   'api-tokens': { title: 'API tokens', icon: 'key', tint: 'var(--purple)', parent: 'integrations', mod: 'integrations', kw: 'api token tokens key mcp claude chatgpt cursor assistant planner script access revoke' },
-  trainer: { title: 'Trainer & gym', icon: 'personCircle', tint: 'var(--acc)', parent: 'account', kw: 'trainer coach personal trainer gym studio share sharing consent privacy disconnect code qr' },
+  trainer: { title: 'Personal Trainer', icon: 'personCircle', tint: 'var(--acc)', parent: 'account', kw: 'personal trainer coach academia montar treino ficha cref whatsapp share link' },
   // Phone app only (#614): the gyms that get you a nudge when you arrive, the search that adds one
   // and the editor for one of them.
   gym: { title: 'Gym reminder', icon: 'mapPin', tint: 'var(--green)', parent: 'reminders', kw: 'gym location arrive geofence remind start' },
@@ -90,8 +90,8 @@ export function pageVisible(page, ctx) {
   if (page === 'network') return !!ctx.mobile
   // openGym Offline (lib/build-caps.js) has no network: nothing that needs a server or a connection.
   if (ctx.offline && (page === 'zepp' || page === 'api-tokens' || page === 'trainer')) return false
-  // Only on a server that offers trainers, signed in: there is nobody to share with otherwise.
-  if (page === 'trainer') return !!ctx.trainers && !!ctx.user && !ctx.demo
+  // Personal Trainer page: available for signed-in and guest profiles whenever not in demo mode.
+  if (page === 'trainer') return !ctx.demo
   // Signed in to a server that offers scoped tokens (API_TOKENS, on unless switched off).
   if (page === 'api-tokens') return !!ctx.apiTokens && !!ctx.user && !ctx.demo
   // Always show Watches on web/PWA too so users can connect Redmi, Xiaomi, Samsung, Amazfit, etc.

@@ -104,6 +104,9 @@ const Journal = lazyView(() => import('./views/Journal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 // The trainer dashboard (docs/TRAINERS.md): only for sessions that train someone or lead a gym.
 const Trainer = lazyView(() => import('./views/Trainer.jsx'))
+const PersonalHub = lazyView(() => import('./views/PersonalHub.jsx'))
+const PersonalBuilder = lazyView(() => import('./views/PersonalBuilder.jsx'))
+const PersonalImport = lazyView(() => import('./views/PersonalBuilder.jsx').then(m => ({ default: m.PersonalImport })))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
 const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
@@ -365,11 +368,10 @@ function Shell() {
     document.body.classList.toggle('no-tabbar', inWorkout)
     return () => document.body.classList.remove('no-tabbar')
   }, [inWorkout])
+  const authed = user || isGuest
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps
-
-  const authed = user || isGuest
+  const noTabs = inWorkout || loc.pathname === '/coach' || (!authed && loc.pathname === '/personal-builder') || needsMobileOnboarding || permSteps
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
   // steps): "Want a 1-minute tour?" once, on a profile with nothing logged yet, or "Finish the
   // tour?" once after one was closed halfway (lib/tour.js). In the first idle moment after the
@@ -394,7 +396,7 @@ function Shell() {
     </div>
   )
 
-  const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
+  const view = l => (l.pathname === '/personal-builder' ? <PersonalBuilder /> : !authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       <Route path="/home" element={<Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
@@ -434,6 +436,9 @@ function Shell() {
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
+      <Route path="/personal" element={<PersonalHub />} />
+      <Route path="/personal-builder" element={<PersonalBuilder />} />
+      <Route path="/personal-import" element={<PersonalImport />} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   ))

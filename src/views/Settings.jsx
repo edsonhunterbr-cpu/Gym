@@ -96,7 +96,7 @@ import GarminSettingsPage from './GarminSettings.jsx'
 import WearSettingsPage from './WearSettings.jsx'
 import IntegrationsPage from './Integrations.jsx'
 import ApiTokensPage from './ApiTokens.jsx'
-import MyTrainerPage from './MyTrainer.jsx'
+import PersonalHub from './PersonalHub.jsx'
 import { libraryOn } from '../lib/shared-api.js'
 import ZeppSettingsPage from './ZeppSettings.jsx'
 import SmartwatchBleCard from '../components/SmartwatchBleCard.jsx'
@@ -599,7 +599,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     watch: () => <WatchSettingsPage />,
     integrations: () => <IntegrationsPage android={android} ios={ios} />,
     'api-tokens': () => <ApiTokensPage />,
-    trainer: () => <MyTrainerPage />,
+    trainer: () => <PersonalHub embedded />,
     // The phone's health store (#200, #544): its switches, moved here from Data & backup in 1.4.4.
     'apple-health': () => <HealthPage key="apple-health" S={S} toast={toast} android={false} />,
     'health-connect': () => <HealthPage key="health-connect" S={S} toast={toast} android />,
@@ -1402,7 +1402,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         </> : user ? <>
           {community && <Row icon="globe" iconTint="var(--blue)" title={t('Community')} subtitle={t('What people on this server shared')} accessory="chevron" onClick={() => nav('/community')} />}
           {user.admin && <Row icon="crown" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
-          {pageVisible('trainer', ctx) && <Row icon="personCircle" iconTint="var(--acc)" title={t('Trainer & gym')} subtitle={t('Who sees what of your training')} accessory="chevron" onClick={() => nav('/settings/trainer')} />}
+          {pageVisible('trainer', ctx) && <Row icon="personCircle" iconTint="var(--acc)" title="Personal Trainer" subtitle={S.personalTrainer?.name ? `Vinculado: ${S.personalTrainer.name}` : 'Inserir Personal para montar seu treino'} accessory="chevron" onClick={() => nav('/personal')} />}
           {pageVisible('trainer', ctx) && showsDashboard(config) && <Row icon="clipboard" iconTint="var(--orange)" title={t('Trainer dashboard')} subtitle={t('The people you train, and how they are doing')} accessory="chevron" onClick={() => nav('/trainer')} />}
           <PasskeysRow state={passkeys.st} changed={credsChanged} />
           <OidcRow state={passkeys.st} changed={credsChanged} />
@@ -1414,6 +1414,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />
           <AccountIdRow id={user.id} />
         </> : webauthnOK() ? <>
+          <Row icon="personCircle" iconTint="var(--acc)" title="Personal Trainer" subtitle={S.personalTrainer?.name ? `Vinculado: ${S.personalTrainer.name}` : 'Inserir Personal para montar seu treino'} accessory="chevron" onClick={() => nav('/personal')} />
           {pwOn && <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
             subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />}
           <Row icon="plusCircle" iconTint="var(--acc)" title={t('Create passkey profile')} subtitle={t('Keeps your data safe and separate per person.')} accessory="chevron" onClick={registerHere} />
@@ -1425,6 +1426,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <KeptChangesRows />
         </> : pwOn ? <>
           {/* No passkeys in this browser (plain http on a LAN address, say): a password is the way in. */}
+          <Row icon="personCircle" iconTint="var(--acc)" title="Personal Trainer" subtitle={S.personalTrainer?.name ? `Vinculado: ${S.personalTrainer.name}` : 'Inserir Personal para montar seu treino'} accessory="chevron" onClick={() => nav('/personal')} />
           <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
             subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />
           <Row icon="plusCircle" iconTint="var(--acc)" title={t('Create new profile')} subtitle={t('Keeps your data safe and separate per person.')} accessory="chevron" onClick={openPasswordRegister} />
