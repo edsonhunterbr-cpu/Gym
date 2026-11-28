@@ -79,6 +79,7 @@ import { ServerSyncSection, KeptChangesRows, leaveServer, connectServer, passkey
 import { passwordOn, PasswordRow, openPasswordSignIn, openPasswordRegister } from '../components/PasswordAuth.jsx'
 import { usePasskeys, PasskeysRow, DeviceLinkRow, openDeviceLinkRedeem, PairSheet } from '../components/Passkeys.jsx'
 import { OidcRow } from '../components/OidcAccount.jsx'
+import { GoogleAccountRow } from '../components/GoogleAuth.jsx'
 import { DeleteAccountRow } from '../components/DeleteAccount.jsx'
 import { warmupAutoOf } from '../lib/warmup-ramp.js'
 import { MACHINE_EQ, machinesSummary } from '../lib/machine-kinds.js'
@@ -1406,6 +1407,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           {pageVisible('trainer', ctx) && showsDashboard(config) && <Row icon="clipboard" iconTint="var(--orange)" title={t('Trainer dashboard')} subtitle={t('The people you train, and how they are doing')} accessory="chevron" onClick={() => nav('/trainer')} />}
           <PasskeysRow state={passkeys.st} changed={credsChanged} />
           <OidcRow state={passkeys.st} changed={credsChanged} />
+          <GoogleAccountRow />
           <DeviceLinkRow state={passkeys.st} />
           <Row icon="qr" iconTint="var(--blue)" title={t('Pair the mobile app')} subtitle={t('Connect the openGym app on your phone to this account.')} accessory="chevron"
             onClick={() => useUI.getState().openSheet(close => <PairSheet close={close} />)} />
@@ -1414,6 +1416,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />
           <AccountIdRow id={user.id} />
         </> : webauthnOK() ? <>
+          <GoogleAccountRow />
           <Row icon="personCircle" iconTint="var(--acc)" title="Personal Trainer" subtitle={S.personalTrainer?.name ? `Vinculado: ${S.personalTrainer.name}` : 'Inserir Personal para montar seu treino'} accessory="chevron" onClick={() => nav('/personal')} />
           {pwOn && <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
             subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />}
@@ -1426,6 +1429,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <KeptChangesRows />
         </> : pwOn ? <>
           {/* No passkeys in this browser (plain http on a LAN address, say): a password is the way in. */}
+          <GoogleAccountRow />
           <Row icon="personCircle" iconTint="var(--acc)" title="Personal Trainer" subtitle={S.personalTrainer?.name ? `Vinculado: ${S.personalTrainer.name}` : 'Inserir Personal para montar seu treino'} accessory="chevron" onClick={() => nav('/personal')} />
           <Row icon="envelope" iconTint="var(--blue)" title="Vincular conta ao e-mail"
             subtitle="Crie seu acesso com e-mail e senha mantendo seus treinos deste aparelho." accessory="chevron" onClick={openPasswordRegister} />
@@ -1433,6 +1437,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           <Row icon="key" iconTint="var(--orange)" title={t('Sign in with password')} accessory="chevron" onClick={() => openPasswordSignIn()} />
           <KeptChangesRows />
         </> : <>
+          <GoogleAccountRow />
           <Row icon="lock" iconTint="var(--grey)" title={t('Passkeys not supported in this browser.')} />
           <KeptChangesRows />
         </>}

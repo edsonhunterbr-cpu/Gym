@@ -77,6 +77,8 @@ function toPublicUser(acc) {
     id: acc.id,
     name: acc.name,
     email: acc.email || null,
+    googleLinked: !!acc.googleSub,
+    picture: acc.picture || null,
     admin: !!acc.admin,
     isAdmin: !!acc.admin,
     hasPassword: !!acc.passwordHash,
@@ -502,6 +504,84 @@ export async function handleServerlessApi(rawPath, init = {}) {
     accounts[idx].email = nextEmail
     writeAccounts(accounts)
     return { ok: true, email: nextEmail, user: toPublicUser(accounts[idx]) }
+  }
+
+  if (pathname === '/api/login/google' && method === 'POST') {
+    const sub = String(body.sub || '').trim()
+    const email = normId(body.email)
+    const name = String(body.name || email.split('@')[0] || 'Atleta').trim() || 'Atleta'
+    const picture = body.picture ? String(body.picture) : null
+    if (!sub || !email) {
+      throw apiError(400, 'Dados inválidos da conta Google.', 'google-invalid')
+    }
+
+    const accounts = readAccounts()
+    const idx = accounts.findIndex(
+      a => a.googleSub === sub || (a.email && normId(a.email) === email)
+    )
+
+    if (idx !== -1) {
+      accounts[idx].googleSub = sub
+      if (!accounts[idx].email) accounts[idx].email = email
+      if (picture) accounts[idx].picture = picture
+      writeAccounts(accounts)
+      setSessionUid(accounts[idx].id)
+      return { user: toPublicUser(accounts[idx]), isNew: false }
+    }
+
+    const uid = 'u_' + randomB64u(12)
+    const newAcc = {
+      id: uid,
+      name,
+      email,
+      googleSub: sub,
+      picture,
+      admin: accounts.length === 0,
+      passwordHash: null,
+      passkeys: [],
+      createdAt: Date.now(),
+    }
+    accounts.push(newAcc)
+    writeAccounts(accounts)
+    setSessionUid(uid)
+    return { user: toPublicUser(newAcc), isNew: true }
+  }
+
+  if (pathname === '/api/account/google' && (method === 'POST' || method === 'DELETE')) {
+    const acc = getCurrentAccount()
+    if (!acc) throw apiError(401, 'Not signed in', 'unauthenticated')
+    const accounts = readAccounts()
+    const idx = accounts.findIndex(a => a.id === acc.id)
+    if (idx === -1) throw apiError(401, 'Not signed in', 'unauthenticated')
+
+    if (method === 'DELETE') {
+      const hasOtherWay = !!accounts[idx].passwordHash || (accounts[idx].passkeys || []).length > 0
+      if (!hasOtherWay) {
+        throw apiError(400, 'Defina uma senha ou Passkey antes de desvincular o Google.', 'last-way-in')
+      }
+      accounts[idx].googleSub = null
+      writeAccounts(accounts)
+      return { ok: true, user: toPublicUser(accounts[idx]) }
+    }
+
+    const sub = String(body.sub || '').trim()
+    const email = normId(body.email)
+    const picture = body.picture ? String(body.picture) : null
+    if (!sub || !email) {
+      throw apiError(400, 'Dados inválidos da conta Google.', 'google-invalid')
+    }
+    const conflict = accounts.some(
+      a => a.id !== acc.id && (a.googleSub === sub || (a.email && normId(a.email) === email))
+    )
+    if (conflict) {
+      throw apiError(409, 'Essa conta Google já está vinculada a outro perfil neste navegador.', 'google-taken')
+    }
+
+    accounts[idx].googleSub = sub
+    if (!accounts[idx].email) accounts[idx].email = email
+    if (picture) accounts[idx].picture = picture
+    writeAccounts(accounts)
+    return { ok: true, user: toPublicUser(accounts[idx]) }
   }
 
   if (pathname === '/api/account/delete' && method === 'POST') {
