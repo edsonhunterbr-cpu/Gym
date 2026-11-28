@@ -1,6 +1,7 @@
 // Autenticação e vinculação com conta Google via Google Identity Services (OAuth 2.0)
 import { api } from './api.js'
 
+const DEFAULT_GOOGLE_CLIENT_ID = '276914255300-qdaql13rerq09jmm20rfa4u78dsvklp1.apps.googleusercontent.com'
 const GOOGLE_CLIENT_ID_KEY = 'opengym_google_client_id_v1'
 const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client'
 
@@ -10,10 +11,12 @@ export function getGoogleClientId () {
   const envId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim()
   if (envId) return envId
   try {
-    return String(localStorage.getItem(GOOGLE_CLIENT_ID_KEY) || '').trim()
+    const saved = String(localStorage.getItem(GOOGLE_CLIENT_ID_KEY) || '').trim()
+    if (saved) return saved
   } catch {
-    return ''
+    // ignore storage errors
   }
+  return DEFAULT_GOOGLE_CLIENT_ID
 }
 
 export function setGoogleClientId (id) {
