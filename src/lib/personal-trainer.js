@@ -13,10 +13,16 @@ export const WEEK_DAYS_PT = [
   { day: 0, short: 'Dom', label: 'Domingo' },
 ]
 
-const getOrigin = () =>
-  typeof window !== 'undefined' && window.location?.origin
-    ? window.location.origin
-    : 'https://edson-treino.vercel.app'
+const getOrigin = () => {
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return 'https://edson-treino.vercel.app'
+  }
+  const host = window.location.hostname
+  if (!host || host === 'localhost' || host === '127.0.0.1' || window.location.protocol === 'capacitor:') {
+    return 'https://edson-treino.vercel.app'
+  }
+  return window.location.origin
+}
 
 function toBase64Url (obj) {
   const json = JSON.stringify(obj)
