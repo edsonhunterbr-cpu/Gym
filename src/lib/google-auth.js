@@ -1,11 +1,13 @@
-// Autenticação e vinculação com conta Google via Google Identity Services (OAuth 2.0)
+// Autenticação e vinculação com conta Google via OAuth 2.0 (redirecionamento na mesma aba)
 import { api } from './api.js'
 
 const DEFAULT_GOOGLE_CLIENT_ID = '276914255300-qdaql13rerq09jmm20rfa4u78dsvklp1.apps.googleusercontent.com'
 const GOOGLE_CLIENT_ID_KEY = 'opengym_google_client_id_v1'
-const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client'
+const GOOGLE_OAUTH_STATE_KEY = 'opengym_google_oauth_state_v1'
+const STATE_PREFIX = 'opengym_google_'
+const STATE_TTL_MS = 10 * 60 * 1000
 
-let gsiPromise = null
+let pendingGoogleAuth = null
 
 export function getGoogleClientId () {
   const envId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim()
@@ -44,100 +46,190 @@ export function hasGoogleClientId () {
   return !!getGoogleClientId()
 }
 
-export function loadGoogleGsi () {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.reject(new Error('Navegador indisponível.'))
+function makeOAuthState () {
+  try {
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+    return STATE_PREFIX + hex
+  } catch {
+    return STATE_PREFIX + Math.random().toString(36).slice(2) + Date.now().toString(36)
   }
-  if (window.google?.accounts?.oauth2) {
-    return Promise.resolve(window.google)
-  }
-  if (gsiPromise) return gsiPromise
-
-  gsiPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${GSI_SCRIPT_SRC}"]`)
-    if (existing) {
-      const wait = () => {
-        if (window.google?.accounts?.oauth2) resolve(window.google)
-        else setTimeout(wait, 60)
-      }
-      wait()
-      return
-    }
-
-    const script = document.createElement('script')
-    script.src = GSI_SCRIPT_SRC
-    script.async = true
-    script.defer = true
-    script.onload = () => {
-      if (window.google?.accounts?.oauth2) resolve(window.google)
-      else {
-        gsiPromise = null
-        reject(new Error('Google Identity Services carregou sem módulo OAuth2.'))
-      }
-    }
-    script.onerror = () => {
-      gsiPromise = null
-      reject(new Error('Não foi possível carregar o SDK do Google. Verifique sua conexão.'))
-    }
-    document.head.appendChild(script)
-  })
-
-  return gsiPromise
 }
 
-export async function requestGoogleProfile () {
+function saveOAuthState (payload) {
+  const serialized = JSON.stringify(payload)
+  try {
+    sessionStorage.setItem(GOOGLE_OAUTH_STATE_KEY, serialized)
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.setItem(GOOGLE_OAUTH_STATE_KEY, serialized)
+  } catch {
+    // ignore
+  }
+}
+
+function peekSavedOAuthState () {
+  for (const store of [
+    () => sessionStorage.getItem(GOOGLE_OAUTH_STATE_KEY),
+    () => localStorage.getItem(GOOGLE_OAUTH_STATE_KEY),
+  ]) {
+    try {
+      const raw = store()
+      if (!raw) continue
+      const parsed = JSON.parse(raw)
+      if (parsed?.state && (!parsed.ts || Date.now() - parsed.ts < STATE_TTL_MS)) {
+        return parsed
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null
+}
+
+function clearSavedOAuthState () {
+  try {
+    sessionStorage.removeItem(GOOGLE_OAUTH_STATE_KEY)
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(GOOGLE_OAUTH_STATE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+function isAndroidWebView () {
+  if (typeof navigator === 'undefined') return false
+  return /;\s*wv\)/i.test(navigator.userAgent || '')
+}
+
+export function startGoogleRedirect (mode = 'login') {
   const clientId = getGoogleClientId()
   if (!clientId) {
     const err = new Error('Configure o Client ID do Google primeiro.')
     err.code = 'google-not-configured'
     throw err
   }
+  if (typeof window === 'undefined') {
+    throw new Error('Navegador indisponível.')
+  }
+  if (isAndroidWebView()) {
+    throw new Error('O Google bloqueia login dentro de WebView Android. Abra o app no navegador (Chrome) para entrar com o Google.')
+  }
 
-  const google = await loadGoogleGsi()
+  const normalizedMode = mode === 'link' ? 'link' : 'login'
+  const state = makeOAuthState()
+  const returnHash = normalizedMode === 'link' ? '#/settings/account' : '#/home'
 
-  const token = await new Promise((resolve, reject) => {
-    let settled = false
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: 'openid email profile',
-      callback: resp => {
-        if (settled) return
-        settled = true
-        if (resp?.error) {
-          const msg =
-            resp.error === 'popup_closed_by_user' || resp.error === 'access_denied'
-              ? 'Login com Google cancelado.'
-              : resp.error_description || resp.error
-          const err = new Error(msg)
-          err.code = resp.error
-          reject(err)
-          return
-        }
-        if (!resp?.access_token) {
-          reject(new Error('O Google não retornou um token de acesso.'))
-          return
-        }
-        resolve(resp.access_token)
-      },
-      error_callback: err => {
-        if (settled) return
-        settled = true
-        const msg =
-          err?.type === 'popup_closed'
-            ? 'Janela do Google fechada antes de concluir.'
-            : err?.type === 'popup_failed_to_open'
-              ? 'O navegador bloqueou a janela do Google. Permita pop-ups para este site.'
-              : 'Falha ao abrir seleção de conta Google.'
-        const out = new Error(msg)
-        out.code = err?.type || 'google-popup-error'
-        reject(out)
-      },
-    })
-    client.requestAccessToken({ prompt: 'select_account' })
+  saveOAuthState({
+    state,
+    mode: normalizedMode,
+    returnHash,
+    ts: Date.now(),
   })
 
+  const redirectUri = `${window.location.origin}/`
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'token',
+    scope: 'openid email profile',
+    include_granted_scopes: 'true',
+    prompt: 'select_account',
+    state,
+  })
+
+  window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`)
+}
+
+export function captureGoogleOAuthReturn () {
+  if (typeof window === 'undefined') return false
+
+  const rawHash = window.location.hash || ''
+  const rawSearch = window.location.search || ''
+  const hashBody = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash
+  const searchBody = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch
+
+  const hashLooksLikeOAuth = !hashBody.startsWith('/') && (
+    hashBody.includes('access_token=') ||
+    hashBody.includes('error=') ||
+    hashBody.includes(`state=${STATE_PREFIX}`)
+  )
+  const searchLooksLikeOAuth =
+    searchBody.includes(`state=${STATE_PREFIX}`) ||
+    searchBody.includes('error=')
+
+  if (!hashLooksLikeOAuth && !searchLooksLikeOAuth) return false
+
+  const hashParams = new URLSearchParams(hashLooksLikeOAuth ? hashBody : '')
+  const searchParams = new URLSearchParams(searchBody)
+
+  const returnedState = hashParams.get('state') || searchParams.get('state') || ''
+  const accessToken = hashParams.get('access_token') || ''
+  const oauthError = hashParams.get('error') || searchParams.get('error') || ''
+  const oauthErrorDesc = hashParams.get('error_description') || searchParams.get('error_description') || ''
+
+  const saved = peekSavedOAuthState()
+  const isGoogleOAuth = returnedState.startsWith(STATE_PREFIX) || (!!saved && (!!accessToken || !!oauthError))
+  if (!isGoogleOAuth) return false
+
+  clearSavedOAuthState()
+  const mode = saved?.mode === 'link' ? 'link' : 'login'
+  const returnHash = saved?.returnHash || (mode === 'link' ? '#/settings/account' : '#/home')
+
+  if (saved && returnedState && saved.state !== returnedState) {
+    pendingGoogleAuth = {
+      mode,
+      error: 'Sessão de login do Google inválida ou expirada. Tente novamente.',
+    }
+  } else if (!saved && !accessToken && !oauthError) {
+    return false
+  } else if (!saved && returnedState.startsWith(STATE_PREFIX)) {
+    pendingGoogleAuth = {
+      mode,
+      error: 'Sessão de login do Google expirada. Tente novamente.',
+    }
+  } else if (oauthError) {
+    const msg =
+      oauthError === 'access_denied'
+        ? 'Login com Google cancelado.'
+        : oauthErrorDesc || oauthError
+    pendingGoogleAuth = { mode, error: msg }
+  } else if (accessToken) {
+    pendingGoogleAuth = { mode, accessToken }
+  } else {
+    pendingGoogleAuth = {
+      mode,
+      error: 'O Google não retornou um token de acesso.',
+    }
+  }
+
+  try {
+    const cleanUrl = (window.location.pathname || '/') + returnHash
+    window.history.replaceState(null, '', cleanUrl)
+  } catch {
+    // ignore history errors
+  }
+
+  return true
+}
+
+export async function finishPendingGoogleAuth () {
+  const pending = pendingGoogleAuth
+  pendingGoogleAuth = null
+  if (!pending) return null
+
+  if (pending.error) {
+    throw new Error(pending.error)
+  }
+
   const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${pending.accessToken}` },
   })
   if (!res.ok) {
     throw new Error('Não foi possível ler os dados da conta Google.')
@@ -147,29 +239,27 @@ export async function requestGoogleProfile () {
     throw new Error('Dados incompletos retornados pela conta Google.')
   }
 
-  return {
+  const profile = {
     sub: String(info.sub),
     name: String(info.name || info.given_name || info.email.split('@')[0] || 'Atleta').trim(),
     email: String(info.email).trim().toLowerCase(),
     picture: info.picture || null,
     emailVerified: info.email_verified !== false,
   }
-}
 
-export async function googleLogin () {
-  const profile = await requestGoogleProfile()
-  return api('/api/login/google', {
+  if (pending.mode === 'link') {
+    const data = await api('/api/account/google', {
+      method: 'POST',
+      body: JSON.stringify(profile),
+    })
+    return { mode: 'link', ...data }
+  }
+
+  const data = await api('/api/login/google', {
     method: 'POST',
     body: JSON.stringify(profile),
   })
-}
-
-export async function googleLinkAccount () {
-  const profile = await requestGoogleProfile()
-  return api('/api/account/google', {
-    method: 'POST',
-    body: JSON.stringify(profile),
-  })
+  return { mode: 'login', ...data }
 }
 
 export async function googleUnlinkAccount () {

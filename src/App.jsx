@@ -65,6 +65,8 @@ import TimerFlash from './components/TimerFlash.jsx'
 import { SeasonalLayer } from './components/Seasonal.jsx'
 import { WrappedLayer } from './components/WrappedEntry.jsx'
 import { openDeviceLinkRedeem } from './components/Passkeys.jsx'
+import { completeGoogleSignIn } from './components/GoogleAuth.jsx'
+import { finishPendingGoogleAuth } from './lib/google-auth.js'
 import { useAnimPacksBoot, useAnimOffer } from './components/Animations.jsx'
 import { useNfcTagLinks } from './components/Nfc.jsx'
 import { useRoutineLinks } from './components/RoutineShare.jsx'
@@ -178,6 +180,24 @@ function Shell() {
   // Back from "Sign in with OpenRouter" on the admin card (lib/openrouter-signin.js): the code in
   // the address is traded for the key, which becomes the instance's OpenRouter key. Admin only,
   // English like the rest of the admin card.
+  const handledGoogleRef = useRef(false)
+  useEffect(() => {
+    if (!ready || handledGoogleRef.current) return
+    handledGoogleRef.current = true
+    finishPendingGoogleAuth()
+      .then(async res => {
+        if (!res) return
+        if (res.mode === 'link') {
+          if (res.user) useStore.getState().setUser(res.user)
+          useUI.getState().toast('Conta Google vinculada!')
+        } else {
+          await completeGoogleSignIn(res)
+        }
+      })
+      .catch(e => {
+        useUI.getState().toast(e?.message || 'Não foi possível concluir o login com o Google.')
+      })
+  }, [ready])
   useEffect(() => {
     if (!user?.admin || MOBILE) return
     import('./lib/openrouter-signin.js').then(async m => {

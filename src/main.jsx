@@ -16,6 +16,10 @@ import { guardFocusZoom } from './lib/viewport-zoom.js'
 import { initBuildCaps } from './lib/channel.js'
 import { startNetLog } from './lib/net-log.js'
 import { applyDisplay } from './lib/display-prefs.js'
+import { captureGoogleOAuthReturn } from './lib/google-auth.js'
+
+// Capture Google OAuth redirect fragment (#access_token=...) before HashRouter mounts.
+captureGoogleOAuthReturn()
 
 // App.jsx restores per-route scroll itself; the browser's own attempt races it.
 // A script that dies before the app draws would otherwise leave the boot logo lifting forever.

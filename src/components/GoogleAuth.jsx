@@ -7,11 +7,10 @@ import { Button, Row, TextField } from './ui.jsx'
 import {
   clearGoogleClientId,
   getGoogleClientId,
-  googleLinkAccount,
-  googleLogin,
   googleUnlinkAccount,
   hasGoogleClientId,
   setGoogleClientId,
+  startGoogleRedirect,
 } from '../lib/google-auth.js'
 
 export function GoogleMark ({ size = 18 }) {
@@ -25,7 +24,7 @@ export function GoogleMark ({ size = 18 }) {
   )
 }
 
-async function completeGoogleSignIn ({ user, isNew }, onDone) {
+export async function completeGoogleSignIn ({ user, isNew }, onDone) {
   const st = useStore.getState()
   if (isNew) {
     st.setUser(user)
@@ -142,34 +141,30 @@ function GoogleSetupSheet ({ close, onSaved }) {
   )
 }
 
-export function GoogleSignInButton ({ onDone, variant = 'plain' }) {
+export function GoogleSignInButton ({ onDone: _onDone, variant = 'plain' }) {
   const [busy, setBusy] = useState(false)
 
-  const startGoogle = async () => {
-    if (busy) return
-    if (!hasGoogleClientId()) {
-      openGoogleSetupSheet({
-        onSaved: () => { void runLogin() },
-      })
-      return
-    }
-    await runLogin()
-  }
-
-  const runLogin = async () => {
+  const runLogin = () => {
     setBusy(true)
     try {
-      const res = await googleLogin()
-      await completeGoogleSignIn(res, onDone)
+      startGoogleRedirect('login')
     } catch (e) {
+      setBusy(false)
       if (e?.code === 'google-not-configured') {
-        openGoogleSetupSheet({ onSaved: () => { void runLogin() } })
+        openGoogleSetupSheet({ onSaved: runLogin })
       } else {
         useUI.getState().toast(e?.message || 'Não foi possível entrar com o Google.')
       }
-    } finally {
-      setBusy(false)
     }
+  }
+
+  const startGoogle = () => {
+    if (busy) return
+    if (!hasGoogleClientId()) {
+      openGoogleSetupSheet({ onSaved: runLogin })
+      return
+    }
+    runLogin()
   }
 
   return (
@@ -181,7 +176,7 @@ export function GoogleSignInButton ({ onDone, variant = 'plain' }) {
       style={{ gap: 10 }}
     >
       <GoogleMark size={18} />
-      <span>{busy ? 'Conectando ao Google…' : 'Continuar com o Google'}</span>
+      <span>{busy ? 'Redirecionando para o Google…' : 'Continuar com o Google'}</span>
     </Button>
   )
 }
@@ -192,38 +187,33 @@ export function GoogleAccountRow () {
   const [busy, setBusy] = useState(false)
   const toast = m => useUI.getState().toast(m)
 
-  const linkExisting = async () => {
+  const linkExisting = () => {
     if (busy) return
     if (!hasGoogleClientId()) {
-      openGoogleSetupSheet({ onSaved: () => { void linkExisting() } })
+      openGoogleSetupSheet({ onSaved: linkExisting })
       return
     }
     setBusy(true)
     try {
-      const res = await googleLinkAccount()
-      if (res?.user) setUser(res.user)
-      toast(`Conta Google vinculada (${res.user?.email})!`)
+      startGoogleRedirect('link')
     } catch (e) {
-      toast(e?.message || 'Não foi possível vincular sua conta Google.')
-    } finally {
       setBusy(false)
+      toast(e?.message || 'Não foi possível vincular sua conta Google.')
     }
   }
 
-  const signInGuest = async () => {
+  const signInGuest = () => {
     if (busy) return
     if (!hasGoogleClientId()) {
-      openGoogleSetupSheet({ onSaved: () => { void signInGuest() } })
+      openGoogleSetupSheet({ onSaved: signInGuest })
       return
     }
     setBusy(true)
     try {
-      const res = await googleLogin()
-      await completeGoogleSignIn(res)
+      startGoogleRedirect('login')
     } catch (e) {
-      toast(e?.message || 'Não foi possível entrar com o Google.')
-    } finally {
       setBusy(false)
+      toast(e?.message || 'Não foi possível entrar com o Google.')
     }
   }
 
